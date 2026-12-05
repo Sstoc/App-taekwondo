@@ -173,6 +173,8 @@ function tkdApp() {
         promotingStudents: false,
         syncingOfflineQueue: false,
         voidingPaymentId: null,
+        confirmVoidPaymentId: null,
+        confirmVoidPaymentTimer: null,
         showReceiptModal: false,
         lastReceiptTx: null,
         recentlyPaidStudentId: null,
@@ -3267,12 +3269,25 @@ function tkdApp() {
             const amount = Number(tx.amount || 0);
             if (amount <= 0) return;
 
-            const label = tx.concept || tx.type || 'Pago';
-            if (!confirm(`¿Seguro que querés ANULAR el pago de ${this.formatMoney(amount)} de ${tx.studentName} (${label})?\n\nSe reintegrará la deuda y se descontará de la caja mensual.`)) {
+            const txKey = tx.id || tx.timestamp;
+            if (this.confirmVoidPaymentId !== txKey) {
+                this.confirmVoidPaymentId = txKey;
+                if (this.confirmVoidPaymentTimer) clearTimeout(this.confirmVoidPaymentTimer);
+                this.confirmVoidPaymentTimer = setTimeout(() => {
+                    if (this.confirmVoidPaymentId === txKey) {
+                        this.confirmVoidPaymentId = null;
+                    }
+                    this.confirmVoidPaymentTimer = null;
+                }, 3500);
                 return;
             }
 
-            this.voidingPaymentId = tx.id || tx.timestamp;
+            if (this.confirmVoidPaymentTimer) {
+                clearTimeout(this.confirmVoidPaymentTimer);
+                this.confirmVoidPaymentTimer = null;
+            }
+            this.confirmVoidPaymentId = null;
+            this.voidingPaymentId = txKey;
             const student = this.findStudentById(tx.studentId)
                 || this.students.find(s => (s.name || '').trim().toLowerCase() === (tx.studentName || '').trim().toLowerCase());
 
