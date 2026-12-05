@@ -439,6 +439,12 @@ html.dark .skeleton-shimmer::after,
 .receipt-check-pop {
     animation: receiptCheckPop 420ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
 }
+
+.no-press-scale,
+.no-press-scale:hover,
+.no-press-scale:active {
+    transform: none !important;
+}
 @media (hover: hover) {
     html.dark .floating-card:hover {
         box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);

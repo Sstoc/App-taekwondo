@@ -127,6 +127,12 @@
             transform: scale(0.95) !important;
             transition: transform 120ms var(--fluent-out) !important;
         }
+
+        .no-press-scale,
+        .no-press-scale:hover,
+        .no-press-scale:active {
+            transform: none !important;
+        }
     </style>
 </head>
 
@@ -858,11 +864,11 @@
                              x-transition:enter-end="opacity-100 translate-y-0"
                              class="space-y-4">
                             <template x-for="(monthGroup, mIdx) in groupedPaymentHistory" :key="monthGroup.key + '-' + tabAnimTick">
-                                <div class="card-item rounded-2xl overflow-hidden border border-slate-200/60 dark:border-white/10 fluent-stagger-item"
-                                     :style="'--stagger-idx: ' + Math.min(mIdx, 10)">
+                                <div class="fluent-stagger-item" :style="'--stagger-idx: ' + Math.min(mIdx, 10)">
+                                <div class="bg-white dark:bg-slate-900 shadow-sm rounded-2xl overflow-hidden border border-slate-200/60 dark:border-white/10 no-press-scale">
                                     <div @click="togglePaymentMonth(monthGroup.key, mIdx)"
                                          :class="isPaymentMonthOpen(monthGroup.key, mIdx) ? 'bg-slate-100/80 dark:bg-slate-950/70' : 'bg-transparent'"
-                                         class="w-full flex items-center justify-between gap-3 p-5 cursor-pointer select-none hover:bg-slate-100/50 dark:hover:bg-slate-900/50 transition-colors border-b border-slate-200/60 dark:border-white/5">
+                                         class="w-full flex items-center justify-between gap-3 p-5 cursor-pointer select-none hover:bg-slate-100/50 dark:hover:bg-slate-900/50 transition-colors border-b border-slate-200/60 dark:border-white/5 no-press-scale">
                                         <div class="flex items-center gap-3 min-w-0 pointer-events-none">
                                             <i class="fa-solid fa-receipt text-indigo-500 shrink-0"></i>
                                             <span class="font-bold text-lg capitalize text-slate-800 dark:text-white truncate" x-text="monthGroup.label"></span>
@@ -938,6 +944,7 @@
                                         </div>
                                     </div>
                                 </div>
+                                </div>
                             </template>
                             <div x-show="paymentHistory.length === 0" class="card-item p-10 text-center text-slate-400 rounded-2xl">
                                 <i class="fa-solid fa-receipt text-3xl mb-2 text-slate-300 dark:text-slate-600"></i>
@@ -952,11 +959,11 @@
                              x-transition:enter-end="opacity-100 translate-y-0"
                              class="space-y-4">
                             <template x-for="(month, idx) in historyData" :key="month.id + '-' + tabAnimTick">
-                                <div class="card-item rounded-2xl overflow-hidden border border-slate-200/60 dark:border-white/10 fluent-stagger-item"
-                                     :style="'--stagger-idx: ' + Math.min(idx, 10)">
+                                <div class="fluent-stagger-item" :style="'--stagger-idx: ' + Math.min(idx, 10)">
+                                <div class="bg-white dark:bg-slate-900 shadow-sm rounded-2xl overflow-hidden border border-slate-200/60 dark:border-white/10 no-press-scale">
                                     <div @click="month.open = !month.open" 
                                          :class="month.open ? 'bg-slate-100/80 dark:bg-slate-950/70' : 'bg-transparent'"
-                                         class="w-full flex items-center justify-between gap-3 p-5 cursor-pointer select-none hover:bg-slate-100/50 dark:hover:bg-slate-900/50 transition-colors border-b border-slate-200/60 dark:border-white/5">
+                                         class="w-full flex items-center justify-between gap-3 p-5 cursor-pointer select-none hover:bg-slate-100/50 dark:hover:bg-slate-900/50 transition-colors border-b border-slate-200/60 dark:border-white/5 no-press-scale">
                                         <div class="flex items-center gap-3 min-w-0 pointer-events-none">
                                             <i class="fa-regular fa-calendar text-indigo-500 shrink-0"></i>
                                             <span class="font-bold text-lg capitalize text-slate-800 dark:text-white truncate" x-text="month.name"></span>
@@ -974,18 +981,18 @@
                                         <div class="bg-slate-50/90 dark:bg-slate-950/80 divide-y divide-slate-200/60 dark:divide-white/5">
                                             <template x-for="clase in month.classes" :key="clase.id || clase.date">
                                                 <div class="border-b border-slate-100 dark:border-white/5 last:border-0">
-                                                    <button @click="clase.open = !clase.open" 
-                                                            :class="clase.open ? 'bg-slate-200/50 dark:bg-slate-900/60' : 'hover:bg-slate-100/60 dark:hover:bg-slate-900/40'"
-                                                            class="w-full flex justify-between items-center p-4 transition">
-                                                        <div class="flex items-center gap-3">
+                                                    <div @click="clase.open = !clase.open" 
+                                                         :class="clase.open ? 'bg-slate-200/50 dark:bg-slate-900/60' : 'hover:bg-slate-100/60 dark:hover:bg-slate-900/40'"
+                                                         class="w-full flex justify-between items-center p-4 cursor-pointer select-none transition-colors no-press-scale">
+                                                        <div class="flex items-center gap-3 pointer-events-none">
                                                             <div class="bg-slate-100 text-slate-700 border border-slate-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-500/30 font-mono text-xs px-2.5 py-1 rounded-lg font-bold" x-text="clase.date"></div>
                                                             <span class="text-sm font-bold text-slate-800 dark:text-slate-200 capitalize" x-text="clase.dayOfWeek || 'Clase'"></span>
                                                         </div>
-                                                        <div class="flex items-center gap-2">
+                                                        <div class="flex items-center gap-2 pointer-events-none">
                                                             <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400" x-text="getClassAttendeeNames(clase).length + ' alumnos presentes'"></span>
                                                             <i class="fa-solid fa-chevron-down text-[10px] text-slate-400 transition-transform" :class="clase.open ? 'rotate-180' : ''"></i>
                                                         </div>
-                                                    </button>
+                                                    </div>
                                                     
                                                     <div x-show="clase.open" x-collapse>
                                                         <div class="p-3 space-y-1.5 bg-slate-100/70 dark:bg-black/40 pl-14 pr-4 pb-4 border-t border-slate-200/50 dark:border-white/5">
@@ -1007,6 +1014,7 @@
                                             </div>
                                         </div>
                                     </div>
+                                </div>
                                 </div>
                             </template>
                             
