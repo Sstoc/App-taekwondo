@@ -118,14 +118,17 @@ function tkdApp() {
 
         // Misc
         appReady: false,
-        appReadyAt: null,
-        isInitialDataLoading: true,
+        isInitialDataLoading: false,
+        isFetchingInitialData: false,
+        initialSkeletonTimer: null,
         toastMsg: '',
         toastTimer: null,
         confirmReset: false,
         showRevenue: true,
         billingInProgress: false,
-        studentPortalLoading: true,
+        studentPortalLoading: false,
+        studentPortalFetching: false,
+        studentSkeletonTimer: null,
         adminWhatsapp: '5491138245582',
         editAdminWhatsapp: '',
 
@@ -280,6 +283,9 @@ function tkdApp() {
                     this.startUserSession(session.user);
                 } else {
                     this.isInitialDataLoading = false;
+                    this.isFetchingInitialData = false;
+                    this.studentPortalLoading = false;
+                    this.studentPortalFetching = false;
                 }
 
                 this.supabase.auth.onAuthStateChange(async (event, session) => {
@@ -291,10 +297,15 @@ function tkdApp() {
                             await this.startUserSession(session.user);
                         }
                     } else {
+                        if (this.initialSkeletonTimer) { clearTimeout(this.initialSkeletonTimer); this.initialSkeletonTimer = null; }
+                        if (this.studentSkeletonTimer) { clearTimeout(this.studentSkeletonTimer); this.studentSkeletonTimer = null; }
                         this.user = null;
                         this.students = [];
                         this.historyData = [];
                         this.isInitialDataLoading = false;
+                        this.isFetchingInitialData = false;
+                        this.studentPortalLoading = false;
+                        this.studentPortalFetching = false;
                     }
                 });
             } catch (e) {
@@ -302,8 +313,7 @@ function tkdApp() {
             } finally {
                 setTimeout(() => {
                     this.appReady = true;
-                    this.appReadyAt = Date.now();
-                }, 550);
+                }, 750);
             }
         },
 
@@ -564,7 +574,23 @@ function tkdApp() {
             // Si es el admin principal
             if (user.email === 'aandres.moreno3@gmail.com') {
                 this.userRole = 'admin';
-                this.isInitialDataLoading = true;
+                const hasCachedData = (Array.isArray(this.students) && this.students.length > 0)
+                    || (Array.isArray(this.paymentHistory) && this.paymentHistory.length > 0)
+                    || (Array.isArray(this.historyData) && this.historyData.length > 0);
+                if (hasCachedData) {
+                    this.isInitialDataLoading = false;
+                    this.isFetchingInitialData = false;
+                } else {
+                    this.isInitialDataLoading = false;
+                    this.isFetchingInitialData = true;
+                    if (this.initialSkeletonTimer) clearTimeout(this.initialSkeletonTimer);
+                    this.initialSkeletonTimer = setTimeout(() => {
+                        if (this.isFetchingInitialData) {
+                            this.isInitialDataLoading = true;
+                        }
+                        this.initialSkeletonTimer = null;
+                    }, 180);
+                }
                 await this.loadDataFromDB();
                 if (this.isOnline) this.syncOfflineQueue();
                 this.checkNewMonthBilling();
@@ -572,6 +598,18 @@ function tkdApp() {
                 // Cualquier otra cuenta entra en el Portal de Alumno
                 this.userRole = 'student';
                 this.isInitialDataLoading = false;
+                this.isFetchingInitialData = false;
+                if (!this.linkedStudent) {
+                    this.studentPortalLoading = false;
+                    this.studentPortalFetching = true;
+                    if (this.studentSkeletonTimer) clearTimeout(this.studentSkeletonTimer);
+                    this.studentSkeletonTimer = setTimeout(() => {
+                        if (this.studentPortalFetching) {
+                            this.studentPortalLoading = true;
+                        }
+                        this.studentSkeletonTimer = null;
+                    }, 180);
+                }
                 let profile = null;
                 try {
                     const { data } = await this.supabase
@@ -778,6 +816,11 @@ function tkdApp() {
                 console.error("Error loading student portal data:", err);
                 this.showToast('Error al cargar los datos del portal.');
             } finally {
+                if (this.studentSkeletonTimer) {
+                    clearTimeout(this.studentSkeletonTimer);
+                    this.studentSkeletonTimer = null;
+                }
+                this.studentPortalFetching = false;
                 this.studentPortalLoading = false;
             }
         },
@@ -1044,23 +1087,12 @@ function tkdApp() {
                 console.error('Error de red en loadDataFromDB:', e);
                 this.showToast('Error de conexión al sincronizar datos');
             } finally {
-                const finishLoading = () => {
-                    if (!this.isInitialDataLoading) return;
-                    if (!this.appReady || !this.appReadyAt) {
-                        setTimeout(finishLoading, 50);
-                        return;
-                    }
-                    const elapsedAfterReady = Date.now() - this.appReadyAt;
-                    const remaining = Math.max(0, 650 - elapsedAfterReady);
-                    if (remaining > 0) {
-                        setTimeout(() => {
-                            this.isInitialDataLoading = false;
-                        }, remaining);
-                    } else {
-                        this.isInitialDataLoading = false;
-                    }
-                };
-                finishLoading();
+                if (this.initialSkeletonTimer) {
+                    clearTimeout(this.initialSkeletonTimer);
+                    this.initialSkeletonTimer = null;
+                }
+                this.isFetchingInitialData = false;
+                this.isInitialDataLoading = false;
             }
         },
 
@@ -1089,6 +1121,14 @@ function tkdApp() {
                 if (cachedDebts) this.debtDetails = JSON.parse(cachedDebts);
                 const cachedGrads = localStorage.getItem('cmk-cache-graduations');
                 if (cachedGrads) this.graduations = JSON.parse(cachedGrads);
+                if (
+                    (Array.isArray(this.students) && this.students.length > 0) ||
+                    (Array.isArray(this.paymentHistory) && this.paymentHistory.length > 0) ||
+                    (Array.isArray(this.historyData) && this.historyData.length > 0)
+                ) {
+                    this.isInitialDataLoading = false;
+                    this.isFetchingInitialData = false;
+                }
             } catch(e) {}
         },
 
