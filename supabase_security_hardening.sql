@@ -92,6 +92,16 @@ BEGIN
         NEW.exam_paid := OLD.exam_paid;
         NEW.exam_paid_amount := OLD.exam_paid_amount;
         NEW.archived := OLD.archived;
+        NEW.guardian_name := OLD.guardian_name;
+        NEW.guardian_phone := OLD.guardian_phone;
+        NEW.family_group_id := OLD.family_group_id;
+        NEW.family_discount_pct := OLD.family_discount_pct;
+        NEW.emergency_contact_name := OLD.emergency_contact_name;
+        NEW.emergency_contact_phone := OLD.emergency_contact_phone;
+        NEW.medical_cert_expiry := OLD.medical_cert_expiry;
+        NEW.last_exam_date := OLD.last_exam_date;
+        NEW.annual_fee_year := OLD.annual_fee_year;
+        NEW.annual_fee_amount := OLD.annual_fee_amount;
     END IF;
     RETURN NEW;
 END;

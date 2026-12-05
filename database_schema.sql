@@ -10,6 +10,17 @@ ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS cuota_fija BOOLEAN DEFA
 ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS exam_paid BOOLEAN DEFAULT FALSE;
 ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS exam_paid_amount NUMERIC DEFAULT 0;
 ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS archived BOOLEAN DEFAULT FALSE;
+-- Fase 2: Tutor / Grupo Familiar, Emergencia, Apto Físico, Último Examen y Matrícula Anual
+ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS guardian_name TEXT;
+ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS guardian_phone TEXT;
+ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS family_group_id TEXT;
+ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS family_discount_pct NUMERIC DEFAULT 0;
+ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS emergency_contact_name TEXT;
+ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS emergency_contact_phone TEXT;
+ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS medical_cert_expiry DATE;
+ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS last_exam_date DATE;
+ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS annual_fee_year INT;
+ALTER TABLE public.tkd_students ADD COLUMN IF NOT EXISTS annual_fee_amount NUMERIC DEFAULT 0;
 
 -- 2. Agregar campos nuevos a la tabla de configuración si faltan
 ALTER TABLE public.tkd_settings ADD COLUMN IF NOT EXISTS exam_tiers JSONB DEFAULT '{"amarillos": 12000, "azules": 15000, "rojos": 18000, "negros": 25000}'::jsonb;
