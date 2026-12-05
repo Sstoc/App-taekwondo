@@ -1,7 +1,19 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from '../../lib/supabase'
 import { useAppStore } from '../../store/useAppStore'
+import {
+  listContainerVariants,
+  listItemVariants,
+  listItemTransition,
+  overlayVariants,
+  overlayTransition,
+  drillInVariants,
+  drillInTransition,
+  sheetVariants,
+  sheetTransition,
+  btnMotionProps,
+} from '../../utils/fluentMotion'
 
 const RANKS = ['Blanco','Amarillo','Amarillo Int.','Amarillo Avz.','Azul','Azul Int.','Azul Avz.','Rojo','Rojo Avz.','Negro']
 const BLANK = { id: null, name: '', dob: '', rank: 'Blanco', tuition: 12500, debt: 12500, phone: '', location: '', dni: '', cuota_fija: false, exam_paid: false, exam_paid_amount: 0, archived: false }
@@ -106,13 +118,6 @@ export default function StudentsPage() {
     if (!linkStudent || !linkEmail) return
     setLinking(true)
     try {
-      const { data: userData } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('id', (await supabase.auth.admin?.getUserByEmail?.(linkEmail))?.data?.user?.id)
-        .single()
-      // Fetch user by email via RPC or profiles table lookup
-      // For now, update profile where email matches via users join
       const { error } = await supabase
         .from('profiles')
         .update({ student_id: linkStudent.id, role: 'alumno' })
@@ -135,16 +140,21 @@ export default function StudentsPage() {
   return (
     <div className="p-4 md:p-6 max-w-6xl mx-auto">
       <div className="flex items-center justify-between mb-6">
-        <div>
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: [0.1, 0.9, 0.2, 1] }}
+        >
           <h2 className="text-2xl font-extrabold text-slate-900">Alumnos</h2>
           <p className="text-slate-500 text-sm">{filtered.length} alumnos</p>
-        </div>
-        <button
+        </motion.div>
+        <motion.button
           onClick={openCreate}
-          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-xl shadow-lg shadow-indigo-200 transition active:scale-95"
+          {...btnMotionProps}
+          className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-xl shadow-lg shadow-indigo-200 transition-colors"
         >
           <i className="fa-solid fa-plus" /> Nuevo
-        </button>
+        </motion.button>
       </div>
 
       {/* Filters */}
@@ -160,24 +170,31 @@ export default function StudentsPage() {
         </div>
         <div className="flex bg-white border border-slate-200 rounded-xl p-1 shadow-sm">
           {[['active','Activos'],['archived','Archivados'],['all','Todos']].map(([val, lbl]) => (
-            <button key={val} onClick={() => setFilter(val)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${filter === val ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:text-slate-700'}`}
-            >{lbl}</button>
+            <motion.button key={val} onClick={() => setFilter(val)}
+              whileTap={{ scale: 0.95 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${filter === val ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:text-slate-700'}`}
+            >{lbl}</motion.button>
           ))}
         </div>
       </div>
 
-      {/* List */}
-      <div className="space-y-2">
+      {/* List — Staggered entrance */}
+      <motion.div
+        className="space-y-2"
+        variants={listContainerVariants}
+        initial="initial"
+        animate="animate"
+      >
         <AnimatePresence>
-          {filtered.map((st, i) => (
+          {filtered.map((st) => (
             <motion.div
               key={st.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ delay: i * 0.03 }}
-              className={`bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex items-center gap-4 ${st.archived ? 'opacity-60' : ''}`}
+              variants={listItemVariants}
+              transition={listItemTransition}
+              exit={{ opacity: 0, x: -20, transition: { duration: 0.15 } }}
+              layout
+              className={`bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex items-center gap-4 card-item ${st.archived ? 'opacity-60' : ''}`}
             >
               <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center font-bold text-indigo-700 shrink-0 text-sm">
                 {st.name.split(' ').map(w => w[0]).join('').slice(0,2).toUpperCase()}
@@ -198,51 +215,68 @@ export default function StudentsPage() {
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {st.debt > 0 && (
-                  <button onClick={() => openPay(st)}
-                    className="text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-lg transition">
+                  <motion.button onClick={() => openPay(st)}
+                    {...btnMotionProps}
+                    className="text-xs font-bold bg-emerald-500 hover:bg-emerald-600 text-white px-3 py-1.5 rounded-lg transition-colors">
                     Cobrar
-                  </button>
+                  </motion.button>
                 )}
-                <button onClick={() => openEdit(st)}
-                  className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 transition">
+                <motion.button onClick={() => openEdit(st)}
+                  {...btnMotionProps}
+                  className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 transition-colors">
                   <i className="fa-solid fa-pen text-xs" />
-                </button>
-                <button onClick={() => { setLinkStudent(st); setShowLinkModal(true); setLinkEmail('') }}
-                  className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-blue-100 flex items-center justify-center text-slate-600 hover:text-blue-600 transition"
+                </motion.button>
+                <motion.button
+                  onClick={() => { setLinkStudent(st); setShowLinkModal(true); setLinkEmail('') }}
+                  {...btnMotionProps}
+                  className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-blue-100 flex items-center justify-center text-slate-600 hover:text-blue-600 transition-colors"
                   title="Vincular cuenta">
                   <i className="fa-solid fa-link text-xs" />
-                </button>
-                <button onClick={() => toggleArchive(st)}
-                  className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-amber-100 flex items-center justify-center text-slate-600 hover:text-amber-600 transition">
+                </motion.button>
+                <motion.button onClick={() => toggleArchive(st)}
+                  {...btnMotionProps}
+                  className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-amber-100 flex items-center justify-center text-slate-600 hover:text-amber-600 transition-colors">
                   <i className={`fa-solid ${st.archived ? 'fa-rotate-left' : 'fa-box-archive'} text-xs`} />
-                </button>
+                </motion.button>
               </div>
             </motion.div>
           ))}
         </AnimatePresence>
         {filtered.length === 0 && (
-          <div className="text-center py-16 text-slate-400">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="text-center py-16 text-slate-400"
+          >
             <i className="fa-solid fa-users-slash text-4xl mb-3 block" />
             <p className="font-semibold">No hay alumnos para mostrar</p>
-          </div>
+          </motion.div>
         )}
-      </div>
+      </motion.div>
 
-      {/* Student Modal */}
+      {/* ── MODAL: Crear/Editar Alumno — Drill-In + Sheet móvil ── */}
       <AnimatePresence>
         {showModal && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          <motion.div
+            variants={overlayVariants}
+            initial="initial" animate="animate" exit="exit"
+            transition={overlayTransition}
             className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end md:items-center justify-center p-4"
             onClick={e => e.target === e.currentTarget && setShowModal(false)}
           >
-            <motion.div initial={{ y: 60 }} animate={{ y: 0 }} exit={{ y: 60 }}
+            {/* Desktop: Drill-In | Mobile: Sheet desde abajo */}
+            <motion.div
+              variants={window.innerWidth >= 768 ? drillInVariants : sheetVariants}
+              transition={window.innerWidth >= 768 ? drillInTransition : sheetTransition}
               className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
             >
               <div className="p-5 border-b border-slate-100 flex items-center justify-between">
                 <h3 className="font-extrabold text-slate-900">{form.id ? 'Editar alumno' : 'Nuevo alumno'}</h3>
-                <button onClick={() => setShowModal(false)} className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200">
+                <motion.button onClick={() => setShowModal(false)}
+                  {...btnMotionProps}
+                  className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200">
                   <i className="fa-solid fa-xmark" />
-                </button>
+                </motion.button>
               </div>
               <div className="p-5 overflow-y-auto space-y-4">
                 {[
@@ -289,28 +323,35 @@ export default function StudentsPage() {
                 </div>
               </div>
               <div className="p-5 border-t border-slate-100 flex gap-3">
-                <button onClick={() => setShowModal(false)} className="flex-1 py-3 rounded-xl bg-slate-100 font-bold text-slate-700 hover:bg-slate-200 transition">
+                <motion.button onClick={() => setShowModal(false)}
+                  {...btnMotionProps}
+                  className="flex-1 py-3 rounded-xl bg-slate-100 font-bold text-slate-700 hover:bg-slate-200 transition-colors">
                   Cancelar
-                </button>
-                <button onClick={saveStudent} disabled={saving}
-                  className="flex-1 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition disabled:opacity-50 shadow-lg shadow-indigo-200"
-                >
+                </motion.button>
+                <motion.button onClick={saveStudent} disabled={saving}
+                  {...btnMotionProps}
+                  className="flex-1 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-colors disabled:opacity-50 shadow-lg shadow-indigo-200">
                   {saving ? <i className="fa-solid fa-spinner fa-spin" /> : 'Guardar'}
-                </button>
+                </motion.button>
               </div>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Pay Modal */}
+      {/* ── MODAL: Cobrar — Drill-In centrado ── */}
       <AnimatePresence>
         {showPayModal && payStudent && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          <motion.div
+            variants={overlayVariants}
+            initial="initial" animate="animate" exit="exit"
+            transition={overlayTransition}
             className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
             onClick={e => e.target === e.currentTarget && setShowPayModal(false)}
           >
-            <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }}
+            <motion.div
+              variants={drillInVariants}
+              transition={drillInTransition}
               className="bg-white w-full max-w-sm rounded-3xl shadow-2xl p-6"
             >
               <h3 className="font-extrabold text-slate-900 mb-1">Registrar pago</h3>
@@ -320,24 +361,33 @@ export default function StudentsPage() {
                 className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-lg font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-400 mb-4"
               />
               <div className="flex gap-3">
-                <button onClick={() => setShowPayModal(false)} className="flex-1 py-3 rounded-xl bg-slate-100 font-bold text-slate-700">Cancelar</button>
-                <button onClick={confirmPay} className="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-200 transition">
+                <motion.button onClick={() => setShowPayModal(false)}
+                  {...btnMotionProps}
+                  className="flex-1 py-3 rounded-xl bg-slate-100 font-bold text-slate-700">Cancelar</motion.button>
+                <motion.button onClick={confirmPay}
+                  {...btnMotionProps}
+                  className="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-200 transition-colors">
                   Confirmar
-                </button>
+                </motion.button>
               </div>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* Link Account Modal */}
+      {/* ── MODAL: Vincular cuenta — Drill-In centrado ── */}
       <AnimatePresence>
         {showLinkModal && linkStudent && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          <motion.div
+            variants={overlayVariants}
+            initial="initial" animate="animate" exit="exit"
+            transition={overlayTransition}
             className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
             onClick={e => e.target === e.currentTarget && setShowLinkModal(false)}
           >
-            <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }}
+            <motion.div
+              variants={drillInVariants}
+              transition={drillInTransition}
               className="bg-white w-full max-w-sm rounded-3xl shadow-2xl p-6"
             >
               <h3 className="font-extrabold text-slate-900 mb-1">Vincular cuenta</h3>
@@ -353,12 +403,14 @@ export default function StudentsPage() {
                 💡 Alternativa: En Supabase → tabla <code>profiles</code> → buscá el email → actualizá el campo <code>student_id</code> con el ID del alumno.
               </p>
               <div className="flex gap-3">
-                <button onClick={() => setShowLinkModal(false)} className="flex-1 py-3 rounded-xl bg-slate-100 font-bold text-slate-700">Cerrar</button>
-                <button onClick={linkAccount} disabled={linking}
-                  className="flex-1 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition disabled:opacity-50"
-                >
+                <motion.button onClick={() => setShowLinkModal(false)}
+                  {...btnMotionProps}
+                  className="flex-1 py-3 rounded-xl bg-slate-100 font-bold text-slate-700">Cerrar</motion.button>
+                <motion.button onClick={linkAccount} disabled={linking}
+                  {...btnMotionProps}
+                  className="flex-1 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-colors disabled:opacity-50">
                   {linking ? <i className="fa-solid fa-spinner fa-spin" /> : 'Vincular'}
-                </button>
+                </motion.button>
               </div>
             </motion.div>
           </motion.div>
@@ -367,4 +419,3 @@ export default function StudentsPage() {
     </div>
   )
 }
-

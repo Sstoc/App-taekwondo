@@ -54,8 +54,13 @@
 
     <link rel="stylesheet" href="styles.css">
     
-    <!-- Garantía estricta de Desenfoque (Chrome/Android + Safari/iOS) -->
+    <!-- Garantía estricta de Desenfoque (Chrome/Android + Safari/iOS) & Estilo Fluent Windows 11 -->
     <style>
+        :root {
+            --fluent-out: cubic-bezier(0.1, 0.9, 0.2, 1);
+            --fluent-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
         .glass, .glass-cloud-header, .nav-pill, .modal-backdrop-base {
             -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
             backdrop-filter: blur(24px) saturate(180%) !important;
@@ -63,6 +68,26 @@
         html.dark .glass, html.dark .glass-cloud-header, html.dark .nav-pill, html.dark .modal-backdrop-base {
             -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
             backdrop-filter: blur(24px) saturate(180%) !important;
+        }
+
+        /* Micro-interacciones Windows 11 Fluent Design */
+        .card-item, .floating-card, button:not([disabled]), .nav-pill, [role="button"] {
+            transition: transform 280ms var(--fluent-out);
+            will-change: transform;
+        }
+
+        @media (hover: hover) and (pointer: fine) {
+            .card-item:hover, .floating-card:hover {
+                transform: translateY(-4px) scale(1.015);
+            }
+            button:not([disabled]):hover, [role="button"]:hover {
+                transform: translateY(-2px);
+            }
+        }
+
+        .card-item:active, .floating-card:active, button:not([disabled]):active, .nav-pill:active, [role="button"]:active {
+            transform: scale(0.95) !important;
+            transition: transform 120ms var(--fluent-out) !important;
         }
     </style>
 </head>
@@ -94,7 +119,14 @@
 
         <!-- LOGIN & RECUPERACIÓN DE CONTRASEÑA -->
         <div x-show="!user" x-cloak class="fixed inset-0 z-[200] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
-            <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden modal-enter">
+            <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden"
+                 x-show="!user"
+                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
+                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
                 <div class="p-8 bg-slate-900 text-white text-center">
                     <img src="logo.jpeg" alt="Chang Moo Kwan" onerror="this.onerror=null;this.src='logo.jpeg';" class="w-24 h-24 rounded-2xl mx-auto object-cover shadow-lg mb-4 border border-white/20">
                     <h2 class="text-2xl font-extrabold" x-text="authMode === 'reset' ? 'Recuperar Clave' : 'Taekwondo'"></h2>
@@ -165,7 +197,14 @@
 
         <!-- MODAL: ACTUALIZAR CONTRASEÑA (RECOVERY TOKEN) -->
         <div x-show="showUpdatePasswordModal" x-cloak class="fixed inset-0 z-[250] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
-            <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden modal-enter p-8 space-y-5 text-center">
+            <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden p-8 space-y-5 text-center"
+                 x-show="showUpdatePasswordModal"
+                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
+                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
                 <div class="w-16 h-16 bg-indigo-500/15 text-indigo-600 rounded-2xl flex items-center justify-center text-2xl mx-auto">
                     <i class="fa-solid fa-key"></i>
                 </div>
@@ -287,8 +326,9 @@
                         
                         <button x-show="view === 'attendance' && attendanceBuffer.length > 0" 
                                 @click="saveAttendance()" 
+                                :disabled="savingAttendance"
                                 x-transition 
-                                class="bg-indigo-600 text-white px-6 py-2.5 rounded-xl font-bold shadow-lg shadow-indigo-200 hover:scale-105 transition transform flex items-center gap-2">
+                                class="bg-indigo-600 text-white px-6 py-2.5 rounded-xl font-bold shadow-lg shadow-indigo-200 hover:scale-105 transition transform flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
                             <i class="fa-solid fa-floppy-disk"></i>
                             <span>Guardar (<span x-text="attendanceBuffer.length"></span>)</span>
                         </button>
@@ -306,7 +346,11 @@
                     </div>
 
                     <!-- ===== DASHBOARD ===== -->
-                    <div x-show="view === 'dashboard'" class="page-enter space-y-6">
+                    <div x-show="view === 'dashboard'" 
+                         x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
+                         x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
+                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                         class="page-enter space-y-6">
                         <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
                             <div class="glass p-5 rounded-2xl floating-card cursor-pointer" @click="view='students'">
                                 <p class="text-xs font-bold uppercase text-slate-400">Alumnos</p>
@@ -389,7 +433,11 @@
                     </div>
 
                     <!-- ===== STUDENTS ===== -->
-                    <div x-show="view === 'students'" class="page-enter" x-cloak>
+                    <div x-show="view === 'students'" 
+                         x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
+                         x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
+                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                         class="page-enter" x-cloak>
                         <!-- Tabs de filtro de archivado -->
                         <div class="flex bg-slate-200/80 dark:bg-slate-900/90 border border-slate-300/40 dark:border-white/10 rounded-2xl p-1 gap-1 mb-4 max-w-xs">
                             <button @click="archiveFilter = 'active'"
@@ -438,7 +486,11 @@
                     </div>
 
                     <!-- ===== ATTENDANCE ===== -->
-                    <div x-show="view === 'attendance'" class="page-enter" x-cloak>
+                    <div x-show="view === 'attendance'" 
+                         x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
+                         x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
+                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                         class="page-enter" x-cloak>
                         <p class="text-sm text-slate-500 mb-6">Tocá el nombre del alumno para marcarlo como presente. Los alumnos ya registrados no aparecerán en la lista de hoy.</p>
                         
                         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -470,7 +522,11 @@
                     </div>
 
                     <!-- ===== HISTORY ===== -->
-                    <div x-show="view === 'history'" class="page-enter space-y-4" x-cloak>
+                    <div x-show="view === 'history'" 
+                         x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
+                         x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
+                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                         class="page-enter space-y-4" x-cloak>
                         <!-- Selector de Sub-pestañas: Cobros vs Asistencias -->
                         <div class="flex items-center justify-between gap-4 mb-2">
                             <div class="flex bg-slate-200/80 dark:bg-slate-900/90 border border-slate-300/40 dark:border-white/10 rounded-2xl p-1 gap-1">
@@ -595,13 +651,17 @@
                     </div>
 
                     <!-- ===== EXAMS ===== -->
-                    <div x-show="view === 'exams'" class="page-enter" x-cloak>
+                    <div x-show="view === 'exams'" 
+                         x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
+                         x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
+                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                         class="page-enter" x-cloak>
                          <div class="glass-indigo text-white p-6 rounded-3xl mb-6 flex justify-between items-center">
                             <div>
                                 <h2 class="text-2xl font-bold">Proyección</h2>
                                 <p class="text-indigo-200 text-sm">Próxima mesa: <span x-text="formatExamDate(getUpcomingExamDate())"></span></p>
                             </div>
-                            <button @click="promotePaidStudents()" class="bg-white text-indigo-700 font-bold px-4 py-2.5 rounded-xl shadow-lg active:scale-95 transition text-xs flex items-center gap-2 hover:bg-slate-50">
+                            <button @click="promotePaidStudents()" :disabled="promotingStudents" class="bg-white text-indigo-700 font-bold px-4 py-2.5 rounded-xl shadow-lg active:scale-95 transition text-xs flex items-center gap-2 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed">
                                 <i class="fa-solid fa-graduation-cap"></i>
                                 <span>Promocionar Graduados</span>
                             </button>
@@ -755,8 +815,40 @@
                     </button>
                 </div>
 
+                <!-- ===== PANTALLA DE CARGA (mientras se verifica sesión) ===== -->
+                <div x-show="studentPortalLoading"
+                     x-transition:leave="transition ease-in duration-300"
+                     x-transition:leave-start="opacity-100 scale-100"
+                     x-transition:leave-end="opacity-0 scale-95"
+                     class="flex flex-col items-center justify-center min-h-[60vh] gap-6">
+
+                    <!-- Logo con pulso -->
+                    <div class="relative flex items-center justify-center">
+                        <!-- Anillos pulsantes -->
+                        <span class="absolute w-28 h-28 rounded-full bg-indigo-500/10 animate-ping" style="animation-duration:1.8s"></span>
+                        <span class="absolute w-20 h-20 rounded-full bg-indigo-500/15 animate-ping" style="animation-duration:1.3s; animation-delay:0.3s"></span>
+                        <!-- Círculo central -->
+                        <div class="relative w-20 h-20 rounded-full flex items-center justify-center shadow-2xl"
+                             style="background:linear-gradient(135deg,#6366f1 0%,#4f46e5 100%); box-shadow:0 16px 48px rgba(99,102,241,0.45)">
+                            <i class="fa-solid fa-person-walking text-white text-3xl" style="transform:scaleX(-1)"></i>
+                        </div>
+                    </div>
+
+                    <!-- Texto -->
+                    <div class="text-center">
+                        <p class="text-base font-extrabold text-slate-800 dark:text-white">Cargando tu perfil...</p>
+                        <p class="text-xs text-slate-400 mt-1">Verificando tu cuenta</p>
+                    </div>
+
+                    <!-- Barra de progreso animada -->
+                    <div class="w-48 h-1 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                        <div class="h-full bg-indigo-500 rounded-full animate-pulse"
+                             style="width:70%; animation-duration:1.2s"></div>
+                    </div>
+                </div>
+
                 <!-- Si la cuenta no está vinculada aún (Identificación por DNI - Opción A) -->
-                <div x-show="!linkedStudent" class="glass-heavy p-6 sm:p-8 rounded-3xl text-center max-w-md mx-auto page-enter shadow-2xl border border-white/20">
+                <div x-show="!linkedStudent && !studentPortalLoading" class="glass-heavy p-6 sm:p-8 rounded-3xl text-center max-w-md mx-auto page-enter shadow-2xl border border-white/20">
                     <div class="w-14 h-14 bg-indigo-500/15 text-indigo-600 rounded-2xl flex items-center justify-center text-xl mx-auto mb-3">
                         <i class="fa-solid fa-id-card"></i>
                     </div>
@@ -792,7 +884,11 @@
                 </div>
 
                 <!-- 1. VISTA: MI CUOTA / ESTADO DE CUENTA -->
-                <div x-show="linkedStudent && studentView === 'status'" class="space-y-3.5 sm:space-y-5 page-enter">
+                <div x-show="linkedStudent && !studentPortalLoading && studentView === 'status'" 
+                     x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
+                     x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
+                     x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                     class="space-y-3.5 sm:space-y-5 page-enter">
                     
                     <!-- Tarjetas de Métricas Resumen -->
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -821,36 +917,17 @@
                             </div>
                             <h2 class="text-3xl md:text-4xl font-black text-slate-900 dark:text-white" x-text="calcStudentDebt(linkedStudent?.id) > 0 ? formatMoney(calcStudentDebt(linkedStudent?.id)) : '¡Estás al día!'"></h2>
                             <p class="text-xs font-medium text-slate-500 dark:text-slate-400 max-w-md">
-                                <span x-show="calcStudentDebt(linkedStudent?.id) > 0">Aboná con tarjeta o dinero en cuenta mediante Mercado Pago con acreditación instantánea.</span>
+                                <span x-show="calcStudentDebt(linkedStudent?.id) > 0">Acercate al profesor para abonar tu cuota y regularizar tu estado.</span>
                                 <span x-show="calcStudentDebt(linkedStudent?.id) === 0">Tu cuenta se encuentra regularizada. ¡Muchas gracias por tu constancia!</span>
                             </p>
                         </div>
-
-                        <template x-if="calcStudentDebt(linkedStudent?.id) > 0">
-                            <div class="w-full md:w-auto shrink-0 flex flex-col sm:flex-row md:flex-col gap-2.5">
-                                <button @click="payWithMercadoPago('cuota', null)" 
-                                        :disabled="mpLoading" 
-                                        class="w-full px-6 py-3.5 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-black text-sm rounded-2xl shadow-xl shadow-blue-500/25 active:scale-95 transition flex items-center justify-center gap-2.5 cursor-pointer">
-                                    <i class="fa-solid fa-shield-halved text-base"></i>
-                                    <span x-show="!mpLoading">Pagar Totalidad (<span x-text="formatMoney(calcStudentDebt(linkedStudent?.id))"></span>)</span>
-                                    <span x-show="mpLoading"><i class="fa-solid fa-spinner fa-spin"></i> Conectando...</span>
-                                </button>
-                                <button @click="openPartialPaymentModal()" 
-                                        type="button"
-                                        :disabled="mpLoading"
-                                        class="w-full px-5 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-white/10 dark:hover:bg-white/15 text-slate-700 dark:text-slate-200 font-bold text-xs rounded-xl active:scale-95 transition flex items-center justify-center gap-2 border border-slate-200 dark:border-white/10 cursor-pointer">
-                                    <i class="fa-solid fa-wallet text-indigo-500"></i>
-                                    <span>Pagar otro monto (Parcial)</span>
-                                </button>
-                            </div>
-                        </template>
                     </div>
 
                     <!-- Desglose de Meses (Adeudados vs Pagados) Plegable -->
                     <div x-data="{ openHistory: false }" class="card-item rounded-3xl overflow-hidden shadow-lg">
                         <button @click="openHistory = !openHistory" 
                                 type="button"
-                                class="w-full flex items-center justify-between p-5 hover:bg-white/20 transition cursor-pointer select-none border-b border-slate-100 dark:border-white/10">
+                                class="w-full flex items-center justify-between p-5 transition cursor-pointer select-none border-b border-slate-100 dark:border-white/10">
                             <div class="flex items-center gap-3">
                                 <div class="w-9 h-9 rounded-xl bg-indigo-500/15 text-indigo-600 flex items-center justify-center text-sm font-bold">
                                     <i class="fa-solid fa-receipt"></i>
@@ -954,7 +1031,11 @@
                 </div>
 
                 <!-- 2. VISTA: EXAMEN -->
-                <div x-show="linkedStudent && studentView === 'exam'" class="space-y-5 page-enter">
+                <div x-show="linkedStudent && !studentPortalLoading && studentView === 'exam'" 
+                     x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
+                     x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
+                     x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                     class="space-y-5 page-enter">
                     <div class="glass-indigo text-white p-6 md:p-8 rounded-3xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
                         <div>
                             <span class="bg-white/20 text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">Próxima Mesa de Examen</span>
@@ -973,13 +1054,9 @@
                             <p class="text-2xl font-black text-slate-800 dark:text-white mt-1" x-text="linkedStudent?.exam_paid ? 'Abonado ✓' : formatMoney(getExamFeeForStudent(linkedStudent))"></p>
                         </div>
                         <template x-if="!linkedStudent?.exam_paid">
-                            <button @click="payWithMercadoPago('examen')" 
-                                    :disabled="mpLoading" 
-                                    class="w-full sm:w-auto px-6 py-3.5 bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2">
-                                <i class="fa-solid fa-credit-card"></i> 
-                                <span x-show="!mpLoading">Pagar Derecho de Examen</span>
-                                <span x-show="mpLoading"><i class="fa-solid fa-spinner fa-spin"></i> Procesando...</span>
-                            </button>
+                            <span class="bg-amber-500/15 text-amber-700 dark:text-amber-400 font-extrabold text-xs px-4 py-2 rounded-xl border border-amber-300/30 flex items-center gap-2">
+                                <i class="fa-solid fa-clock"></i> Pendiente de pago en clase
+                            </span>
                         </template>
                         <template x-if="linkedStudent?.exam_paid">
                             <span class="bg-green-500/15 text-green-700 dark:text-green-400 font-extrabold text-xs px-4 py-2 rounded-xl border border-green-300/30 flex items-center gap-2">
@@ -990,7 +1067,11 @@
                 </div>
 
                 <!-- 3. VISTA: ASISTENCIA -->
-                <div x-show="linkedStudent && studentView === 'attendance'" class="space-y-5 page-enter">
+                <div x-show="linkedStudent && !studentPortalLoading && studentView === 'attendance'" 
+                     x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
+                     x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
+                     x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                     class="space-y-5 page-enter">
                     <div class="glass p-6 rounded-3xl shadow-xl flex items-center justify-between">
                         <div>
                             <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Total de Asistencias</p>
@@ -1023,7 +1104,11 @@
                 </div>
 
                 <!-- 4. VISTA: HORARIOS -->
-                <div x-show="studentView === 'schedule'" class="space-y-5 page-enter">
+                <div x-show="!studentPortalLoading && studentView === 'schedule'" 
+                     x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
+                     x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
+                     x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                     class="space-y-5 page-enter">
                     <div class="glass p-6 rounded-3xl shadow-xl mb-4">
                         <h2 class="text-2xl font-black text-slate-900 dark:text-white mb-1">Días y Horarios de Clase</h2>
                         <p class="text-xs text-slate-500 dark:text-slate-400">Horarios oficiales Chang Moo Kwan</p>
@@ -1102,12 +1187,12 @@
                  x-transition:leave-end="backdrop-leave-end"></div>
             <div class="glass-heavy rounded-[2rem] w-full max-w-md shadow-2xl relative z-50 overflow-hidden flex flex-col max-h-[75vh] md:max-h-[85vh] my-auto"
                  x-show="showProfileModal"
-                 x-transition:enter="modal-card-enter"
-                 x-transition:enter-start="modal-card-enter-start"
-                 x-transition:enter-end="modal-card-enter-end"
-                 x-transition:leave="modal-card-leave"
-                 x-transition:leave-start="modal-card-leave-start"
-                 x-transition:leave-end="modal-card-leave-end">
+                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
+                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
                 
                 <div class="h-32 relative shrink-0" :class="activeStudent ? getCardStyle(activeStudent.rank) : 'bg-slate-200'">
                     <button @click="closeProfileModal()" class="absolute top-4 right-4 bg-black/20 text-white hover:bg-black/40 w-8 h-8 rounded-full flex items-center justify-center transition"><i class="fa-solid fa-xmark"></i></button>
@@ -1141,7 +1226,7 @@
                             <i class="fa-solid fa-lock text-xs"></i>
                             <span class="text-xs font-bold">Cuota fija: <span x-text="formatMoney(activeStudent?.tuition)"></span></span>
                         </div>
-                        <a :href="(() => { if (!activeStudent?.phone) return '#'; let p = String(activeStudent.phone).replace(/\D/g, ''); if (p.startsWith('0')) p = p.slice(1); if (p.startsWith('15') && p.length === 10) p = '11' + p.slice(2); if (p.length === 10) p = '549' + p; else if (p.length === 11 && p.startsWith('54')) p = '549' + p.slice(2); else if (!p.startsWith('54') && p.length >= 8) p = '549' + p; return 'https://wa.me/' + p; })()" target="_blank" class="w-full mt-2 py-3.5 bg-[#25D366] text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-md hover:brightness-105 transition">
+                        <a :href="buildWhatsAppUrl(activeStudent?.phone)" target="_blank" class="w-full mt-2 py-3.5 bg-[#25D366] text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-md hover:brightness-105 transition">
                             <i class="fa-brands fa-whatsapp text-xl"></i> WhatsApp
                         </a>
                     </div>
@@ -1219,12 +1304,12 @@
                  x-transition:leave-end="backdrop-leave-end"></div>
             <div class="glass-heavy rounded-[2rem] w-full max-w-md shadow-2xl relative z-50 overflow-hidden flex flex-col max-h-[75vh] md:max-h-[85vh] my-auto"
                  x-show="showEditModal"
-                 x-transition:enter="modal-card-enter"
-                 x-transition:enter-start="modal-card-enter-start"
-                 x-transition:enter-end="modal-card-enter-end"
-                 x-transition:leave="modal-card-leave"
-                 x-transition:leave-start="modal-card-leave-start"
-                 x-transition:leave-end="modal-card-leave-end">
+                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
+                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
                 <div class="px-6 py-4 border-b border-white/20 flex justify-between items-center shrink-0">
                     <h3 class="text-lg font-extrabold text-slate-800" x-text="isEditing ? 'Editar Alumno' : 'Nuevo Alumno'"></h3>
                     <button @click="closeEditModal()" class="w-8 h-8 rounded-full bg-slate-200 text-slate-500 hover:bg-slate-300 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
@@ -1283,7 +1368,7 @@
                         <label class="text-xs font-bold text-red-500 uppercase">Ajustar Deuda Actual ($)</label>
                         <input type="number" x-model="form.debt" class="w-full p-3 bg-red-500/10 border border-red-300/30 rounded-xl font-bold outline-none focus:ring-2 focus:ring-red-400 text-red-700">
                     </div>
-                    <button @click="saveStudent()" class="w-full py-4 bg-slate-900 text-white rounded-xl font-bold shadow-lg hover:bg-indigo-600 transition mt-2">
+                    <button @click="saveStudent()" :disabled="savingStudent" class="w-full py-4 bg-slate-900 text-white rounded-xl font-bold shadow-lg hover:bg-indigo-600 transition mt-2 disabled:opacity-50 disabled:cursor-not-allowed">
                         <span x-text="isEditing ? 'Guardar Cambios' : 'Registrar Alumno'"></span>
                     </button>
                 </div>
@@ -1303,12 +1388,12 @@
                  x-transition:leave-end="backdrop-leave-end"></div>
             <div class="glass-heavy rounded-[2rem] w-full max-w-sm shadow-2xl relative z-50 overflow-hidden p-6 pb-6 text-center max-h-[75vh] md:max-h-[85vh] my-auto overflow-y-auto"
                  x-show="showExamModal"
-                 x-transition:enter="modal-card-enter"
-                 x-transition:enter-start="modal-card-enter-start"
-                 x-transition:enter-end="modal-card-enter-end"
-                 x-transition:leave="modal-card-leave"
-                 x-transition:leave-start="modal-card-leave-start"
-                 x-transition:leave-end="modal-card-leave-end">
+                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
+                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
                 <div class="w-16 h-16 bg-indigo-500/15 text-indigo-600 rounded-full flex items-center justify-center text-3xl mx-auto mb-4">
                     <i class="fa-solid fa-file-invoice-dollar"></i>
                 </div>
@@ -1344,7 +1429,7 @@
 
                 <div class="grid grid-cols-2 gap-3 mt-6">
                     <button @click="showExamModal = false" class="py-3 bg-white/40 text-slate-600 border border-white/40 rounded-xl font-bold hover:bg-white/60 transition">Cancelar</button>
-                    <button @click="confirmExamPayment()" class="py-3 bg-indigo-600 text-white rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition">Confirmar</button>
+                    <button @click="confirmExamPayment()" :disabled="savingExam" class="py-3 bg-indigo-600 text-white rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition disabled:opacity-50 disabled:cursor-not-allowed">Confirmar</button>
                 </div>
             </div>
         </div>
@@ -1362,12 +1447,12 @@
                  x-transition:leave-end="backdrop-leave-end"></div>
             <div class="glass-heavy rounded-[2rem] w-full max-w-sm shadow-2xl relative z-50 overflow-hidden p-6 pb-6 text-center max-h-[75vh] md:max-h-[85vh] my-auto overflow-y-auto"
                  x-show="showPaymentModal"
-                 x-transition:enter="modal-card-enter"
-                 x-transition:enter-start="modal-card-enter-start"
-                 x-transition:enter-end="modal-card-enter-end"
-                 x-transition:leave="modal-card-leave"
-                 x-transition:leave-start="modal-card-leave-start"
-                 x-transition:leave-end="modal-card-leave-end">
+                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
+                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
                 <div class="w-16 h-16 bg-green-500/15 text-green-600 rounded-full flex items-center justify-center text-3xl mx-auto mb-4">
                     <i class="fa-solid fa-money-bill-wave"></i>
                 </div>
@@ -1409,7 +1494,7 @@
 
                 <div class="grid grid-cols-2 gap-3 mt-6">
                     <button @click="showPaymentModal = false" class="py-3 bg-white/40 text-slate-600 border border-white/40 rounded-xl font-bold hover:bg-white/60 transition">Cancelar</button>
-                    <button @click="confirmPayment()" class="py-3 bg-green-600 text-white rounded-xl font-bold shadow-lg hover:bg-green-700 transition">Confirmar</button>
+                    <button @click="confirmPayment()" :disabled="savingPayment" class="py-3 bg-green-600 text-white rounded-xl font-bold shadow-lg hover:bg-green-700 transition disabled:opacity-50 disabled:cursor-not-allowed">Confirmar</button>
                 </div>
             </div>
         </div>
@@ -1427,12 +1512,12 @@
                  x-transition:leave-end="backdrop-leave-end"></div>
             <div class="glass-heavy rounded-[2rem] w-full max-w-lg shadow-2xl relative z-50 overflow-hidden p-6 pb-8 md:pb-6 max-h-[75vh] md:max-h-[85vh] my-auto overflow-y-auto"
                  x-show="showSettingsModal"
-                 x-transition:enter="modal-card-enter"
-                 x-transition:enter-start="modal-card-enter-start"
-                 x-transition:enter-end="modal-card-enter-end"
-                 x-transition:leave="modal-card-leave"
-                 x-transition:leave-start="modal-card-leave-start"
-                 x-transition:leave-end="modal-card-leave-end">
+                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
+                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
                 <div class="flex items-center justify-between mb-4">
                     <h3 class="text-xl font-extrabold text-slate-800 dark:text-white flex items-center gap-2">
                         <i class="fa-solid fa-sliders text-indigo-500"></i> Panel de Configuración
@@ -1462,6 +1547,11 @@
                             class="flex-1 py-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5">
                         <i class="fa-solid fa-palette"></i> Tema
                     </button>
+                    <button @click="settingsTab = 'contact'"
+                            :class="settingsTab === 'contact' ? 'bg-white dark:bg-slate-700 shadow-sm text-green-600 dark:text-green-400 font-black' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 font-bold'"
+                            class="flex-1 py-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5">
+                        <i class="fa-brands fa-whatsapp text-green-500"></i> Contacto
+                    </button>
                 </div>
                 
                 <!-- TAB 1: CUOTAS MENSUALES -->
@@ -1484,6 +1574,22 @@
                             <i class="fa-solid fa-calendar-xmark"></i> Días 21 en adelante (Recargo)
                         </label>
                         <input type="number" x-model="editTiers.tier3" class="w-full p-3 bg-white dark:bg-slate-800 border border-red-200 dark:border-red-700 rounded-xl font-bold outline-none focus:ring-2 focus:ring-red-500 mt-2 text-lg text-center text-slate-800 dark:text-white">
+                    </div>
+                </div>
+
+                <!-- TAB CONTACTO -->
+                <div x-show="settingsTab === 'contact'" class="space-y-4">
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mb-2">Configurá el número de WhatsApp de contacto del profesor:</p>
+
+                    <div class="p-4 rounded-2xl bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800/40">
+                        <label class="text-xs font-bold text-green-700 dark:text-green-400 uppercase flex items-center gap-2 mb-2">
+                            <i class="fa-brands fa-whatsapp"></i> Número de WhatsApp
+                        </label>
+                        <input type="tel"
+                               x-model="editAdminWhatsapp"
+                               placeholder="Ej: 5491138245582"
+                               class="w-full p-3 bg-white dark:bg-slate-800 border border-green-200 dark:border-green-700 rounded-xl font-mono font-bold outline-none focus:ring-2 focus:ring-green-500 text-slate-800 dark:text-white">
+                        <p class="text-[11px] text-slate-400 mt-2">Ingresá el número completo con código de país y sin espacios. Ej: <span class="font-mono">5491138245582</span></p>
                     </div>
                 </div>
 
@@ -1587,171 +1693,6 @@
             </div>
         </div>
 
-        <!-- ===== MODAL: PAGO MERCADO PAGO AUTOMATIZADO ===== -->
-        <div x-show="showMercadoPagoModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 pt-16 pb-24 md:p-4 overflow-y-auto">
-            <div class="fixed inset-0 z-40 modal-backdrop-base cursor-pointer" 
-                 @click="showMercadoPagoModal = false"
-                 x-show="showMercadoPagoModal"
-                 x-transition:enter="backdrop-enter"
-                 x-transition:enter-start="backdrop-enter-start"
-                 x-transition:enter-end="backdrop-enter-end"
-                 x-transition:leave="backdrop-leave"
-                 x-transition:leave-start="backdrop-leave-start"
-                 x-transition:leave-end="backdrop-leave-end"></div>
-            <div class="glass-heavy rounded-[2rem] w-full max-w-md shadow-2xl relative z-50 overflow-hidden p-6 text-center max-h-[75vh] md:max-h-[85vh] my-auto overflow-y-auto"
-                 x-show="showMercadoPagoModal"
-                 x-transition:enter="modal-card-enter"
-                 x-transition:enter-start="modal-card-enter-start"
-                 x-transition:enter-end="modal-card-enter-end"
-                 x-transition:leave="modal-card-leave"
-                 x-transition:leave-start="modal-card-leave-start"
-                 x-transition:leave-end="modal-card-leave-end">
-                
-                <div class="w-16 h-16 bg-sky-500/15 text-sky-500 rounded-full flex items-center justify-center text-3xl mx-auto mb-3">
-                    <i class="fa-solid fa-shield-halved"></i>
-                </div>
-                <h3 class="text-xl font-extrabold text-slate-800 dark:text-white">Pago con Mercado Pago</h3>
-                <p class="text-slate-500 dark:text-slate-400 text-xs mt-1">Acreditación directa e inmediata</p>
-
-                <div class="mt-4 p-4 rounded-2xl bg-sky-500/10 border border-sky-300/30 text-center">
-                    <p class="text-xs font-bold text-sky-600 uppercase" x-text="mpPaymentType === 'examen' ? 'Derecho a Examen' : 'Cuota Mensual'"></p>
-                    <p class="text-3xl font-black text-sky-700 dark:text-sky-300 mt-1" x-text="formatMoney(mpPaymentAmount)"></p>
-                    <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mt-1" x-text="'Alumno: ' + linkedStudent?.name"></p>
-                </div>
-
-                <div class="mt-4 text-left p-3.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 text-xs space-y-2">
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-400 font-bold">Alias Mercado Pago:</span>
-                        <div class="flex items-center gap-1.5">
-                            <span class="font-mono font-black text-indigo-600 dark:text-indigo-400 select-all text-sm">andres.moreno.3</span>
-                            <button type="button" 
-                                    @click="navigator.clipboard.writeText('andres.moreno.3'); showToast('Alias copiado al portapapeles')" 
-                                    class="text-indigo-500 hover:text-indigo-600 p-1 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded transition text-xs" 
-                                    title="Copiar alias">
-                                <i class="fa-regular fa-copy"></i>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-400 font-bold">Titular:</span>
-                        <span class="font-bold text-slate-700 dark:text-slate-300">Andrés Moreno</span>
-                    </div>
-                </div>
-
-                <div class="space-y-2.5 mt-6">
-                    <a :href="'https://wa.me/5491138245582?text=' + encodeURIComponent('🥋 *Taekwondo CMK*\n\nHola Profe! Te realicé una transferencia de ' + formatMoney(mpPaymentAmount) + ' por Mercado Pago para abonar mi cuota (' + (linkedStudent?.name || 'Alumno') + ').\n\nTe adjunto el comprobante! 🙏')"
-                       target="_blank"
-                       @click="showMercadoPagoModal = false; showToast('¡Enviá el comprobante al profe por WhatsApp!')"
-                       class="w-full py-3.5 bg-[#25D366] hover:brightness-105 text-white font-black text-sm rounded-2xl shadow-xl shadow-green-500/25 active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer">
-                        <i class="fa-brands fa-whatsapp text-lg"></i>
-                        <span>Enviar Comprobante por WhatsApp</span>
-                    </a>
-                    <button @click="showMercadoPagoModal = false" class="w-full py-3 bg-white/40 dark:bg-white/5 text-slate-600 dark:text-slate-300 rounded-xl font-bold hover:bg-white/60 transition text-xs">
-                        Cerrar
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <!-- ===== MODAL: PAGO PARCIAL PERSONALIZADO ===== -->
-        <div x-show="showPartialPayModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 pt-16 pb-24 md:p-4 overflow-y-auto">
-            <div class="fixed inset-0 z-40 modal-backdrop-base cursor-pointer" 
-                 @click="closePartialPaymentModal()" 
-                 x-show="showPartialPayModal"
-                 x-transition:enter="backdrop-enter"
-                 x-transition:enter-start="backdrop-enter-start"
-                 x-transition:enter-end="backdrop-enter-end"
-                 x-transition:leave="backdrop-leave"
-                 x-transition:leave-start="backdrop-leave-start"
-                 x-transition:leave-end="backdrop-leave-end"></div>
-            <div class="glass-heavy rounded-[2rem] w-full max-w-md shadow-2xl relative z-50 overflow-hidden p-6 max-h-[75vh] md:max-h-[85vh] my-auto overflow-y-auto"
-                 x-show="showPartialPayModal"
-                 x-transition:enter="modal-card-enter"
-                 x-transition:enter-start="modal-card-enter-start"
-                 x-transition:enter-end="modal-card-enter-end"
-                 x-transition:leave="modal-card-leave"
-                 x-transition:leave-start="modal-card-leave-start"
-                 x-transition:leave-end="modal-card-leave-end">
-                
-                <div class="flex items-center justify-between mb-4">
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-2xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center text-lg">
-                            <i class="fa-solid fa-wallet"></i>
-                        </div>
-                        <div>
-                            <h3 class="text-lg font-black text-slate-800 dark:text-white leading-tight">Pago Parcial</h3>
-                            <p class="text-xs text-slate-400">Elegí cuánto abonar ahora</p>
-                        </div>
-                    </div>
-                    <button @click="closePartialPaymentModal()" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-white/10 text-slate-400 hover:text-slate-600 dark:hover:text-white flex items-center justify-center transition cursor-pointer">
-                        <i class="fa-solid fa-xmark text-xs"></i>
-                    </button>
-                </div>
-
-                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 space-y-2 mb-5">
-                    <div class="flex items-center justify-between text-xs">
-                        <span class="text-slate-500 dark:text-slate-400 font-medium">Deuda total pendiente:</span>
-                        <span class="font-black text-slate-800 dark:text-white text-sm" x-text="formatMoney(calcStudentDebt(linkedStudent?.id))"></span>
-                    </div>
-                    <div class="flex items-center justify-between text-xs" x-show="partialPayAmount > 0">
-                        <span class="text-slate-500 dark:text-slate-400 font-medium">Saldo que quedará después:</span>
-                        <span class="font-bold text-amber-500" x-text="formatMoney(Math.max(0, calcStudentDebt(linkedStudent?.id) - (Number(partialPayAmount) || 0)))"></span>
-                    </div>
-                </div>
-
-                <div class="space-y-4">
-                    <div>
-                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Monto a abonar ($ ARS)</label>
-                        <div class="relative">
-                            <span class="absolute left-4 top-1/2 -translate-y-1/2 font-black text-slate-400 text-lg">$</span>
-                            <input type="number" 
-                                   x-model.number="partialPayAmount" 
-                                   :max="calcStudentDebt(linkedStudent?.id)"
-                                   min="100"
-                                   step="500"
-                                   placeholder="0"
-                                   class="w-full pl-9 pr-4 py-3.5 rounded-2xl bg-white dark:bg-slate-800 border-2 border-indigo-500/30 focus:border-indigo-500 font-black text-xl text-slate-800 dark:text-white outline-none transition shadow-sm">
-                        </div>
-                    </div>
-
-                    <!-- Accesos rápidos de monto -->
-                    <div class="grid grid-cols-3 gap-2">
-                        <button type="button" 
-                                @click="partialPayAmount = Math.round(calcStudentDebt(linkedStudent?.id) * 0.25)"
-                                class="py-2 px-2 text-[11px] font-bold rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 dark:bg-white/5 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-400 border border-slate-200 dark:border-white/10 transition cursor-pointer">
-                            25% (<span x-text="formatMoney(Math.round(calcStudentDebt(linkedStudent?.id) * 0.25))"></span>)
-                        </button>
-                        <button type="button" 
-                                @click="partialPayAmount = Math.round(calcStudentDebt(linkedStudent?.id) * 0.50)"
-                                class="py-2 px-2 text-[11px] font-bold rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 dark:bg-white/5 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-400 border border-slate-200 dark:border-white/10 transition cursor-pointer">
-                            50% (<span x-text="formatMoney(Math.round(calcStudentDebt(linkedStudent?.id) * 0.50))"></span>)
-                        </button>
-                        <button type="button" 
-                                @click="partialPayAmount = calcStudentDebt(linkedStudent?.id)"
-                                class="py-2 px-2 text-[11px] font-bold rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 dark:bg-white/5 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-400 border border-slate-200 dark:border-white/10 transition cursor-pointer">
-                            100% (Total)
-                        </button>
-                    </div>
-
-                    <div class="pt-2 space-y-2">
-                        <button @click="payWithMercadoPago('cuota', partialPayAmount)" 
-                                :disabled="mpLoading || !partialPayAmount || partialPayAmount <= 0"
-                                class="w-full py-4 bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-black text-sm rounded-2xl shadow-xl shadow-blue-500/25 active:scale-95 transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:pointer-events-none cursor-pointer">
-                            <i class="fa-solid fa-shield-halved text-base"></i>
-                            <span x-show="!mpLoading">Pagar <span x-text="formatMoney(partialPayAmount || 0)"></span> con Mercado Pago</span>
-                            <span x-show="mpLoading"><i class="fa-solid fa-spinner fa-spin"></i> Conectando...</span>
-                        </button>
-                        
-                        <button @click="closePartialPaymentModal()" 
-                                type="button"
-                                class="w-full py-2.5 text-xs font-bold text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition cursor-pointer">
-                            Cancelar
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
         <!-- ===== MODAL: MENÚ DE OPCIONES DEL ALUMNO (3 RAYITAS / CONFIGURACIÓN) ===== -->
         <div x-show="showStudentMenuModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 pt-16 pb-24 md:p-4 overflow-y-auto">
             <div class="fixed inset-0 z-40 modal-backdrop-base cursor-pointer" 
@@ -1765,12 +1706,12 @@
                  x-transition:leave-end="backdrop-leave-end"></div>
             <div class="glass-heavy rounded-[2rem] w-full max-w-sm shadow-2xl relative z-50 overflow-hidden p-6 text-left max-h-[75vh] md:max-h-[85vh] my-auto overflow-y-auto"
                  x-show="showStudentMenuModal"
-                 x-transition:enter="modal-card-enter"
-                 x-transition:enter-start="modal-card-enter-start"
-                 x-transition:enter-end="modal-card-enter-end"
-                 x-transition:leave="modal-card-leave"
-                 x-transition:leave-start="modal-card-leave-start"
-                 x-transition:leave-end="modal-card-leave-end">
+                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
+                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
                 
                 <!-- Encabezado Menú Alumno -->
                 <div class="flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 pb-4 mb-4">
@@ -1865,12 +1806,12 @@
                  x-transition:leave-end="backdrop-leave-end"></div>
             <div class="glass-heavy rounded-[2rem] w-full max-w-md shadow-2xl relative z-50 overflow-hidden p-6 text-left max-h-[75vh] md:max-h-[85vh] my-auto overflow-y-auto"
                  x-show="showStudentProfileModal"
-                 x-transition:enter="modal-card-enter"
-                 x-transition:enter-start="modal-card-enter-start"
-                 x-transition:enter-end="modal-card-enter-end"
-                 x-transition:leave="modal-card-leave"
-                 x-transition:leave-start="modal-card-leave-start"
-                 x-transition:leave-end="modal-card-leave-end">
+                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
+                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
                 
                 <div class="flex items-center justify-between border-b border-slate-200/80 dark:border-white/10 pb-4 mb-4">
                     <div class="flex items-center gap-3">
@@ -1952,7 +1893,14 @@
 
         <!-- ===== MODAL: GUÍA DE INSTALACIÓN PWA ===== -->
         <div x-show="showInstallHelpModal" x-cloak class="fixed inset-0 z-[250] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
-            <div class="glass-heavy rounded-3xl w-full max-w-sm shadow-2xl p-6 text-center modal-enter relative">
+            <div class="glass-heavy rounded-3xl w-full max-w-sm shadow-2xl p-6 text-center relative"
+                 x-show="showInstallHelpModal"
+                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
+                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
                 <button @click="showInstallHelpModal = false" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-500 hover:bg-slate-300 flex items-center justify-center transition">
                     <i class="fa-solid fa-xmark"></i>
                 </button>

@@ -29,7 +29,6 @@ function tkdApp() {
                       this.showSettingsModal || 
                       this.showStudentProfileModal || 
                       this.showStudentMenuModal ||
-                      this.showMercadoPagoModal ||
                       this.showUpdatePasswordModal ||
                       this.showInstallHelpModal);
         },
@@ -82,11 +81,6 @@ function tkdApp() {
         paymentMethod: 'efectivo', // 'efectivo' | 'transferencia'
         historyTab: 'payments', // 'payments' | 'classes'
         paymentHistory: [],
-        showMercadoPagoModal: false,
-        showPartialPayModal: false,
-        partialPayAmount: null,
-        mpPaymentType: 'cuota',
-        mpPaymentAmount: 0,
 
         // Misc
         appReady: false,
@@ -95,6 +89,9 @@ function tkdApp() {
         confirmReset: false,
         showRevenue: true,
         billingInProgress: false,
+        studentPortalLoading: true,
+        adminWhatsapp: '5491138245582',
+        editAdminWhatsapp: '',
 
         // Tema (light / dark / system)
         theme: localStorage.getItem('cmk-theme') || 'light',
@@ -110,7 +107,6 @@ function tkdApp() {
         linkByDniError: '',
         linkByDniLoading: false,
         studentAttendances: [],
-        mpLoading: false,
         showStudentProfileModal: false,
         studentProfileForm: { name: '', rank: '', dni: '', phone: '', dob: '', location: '' },
         showInstallBanner: false,
@@ -126,6 +122,11 @@ function tkdApp() {
         archiveFilter: 'active',
         
         attendanceBuffer: [],
+        savingPayment: false,
+        savingExam: false,
+        savingAttendance: false,
+        savingStudent: false,
+        promotingStudents: false,
         isOnline: navigator.onLine,
         offlineQueue: JSON.parse(localStorage.getItem('cmk-offline-queue') || '[]'),
         
@@ -217,7 +218,6 @@ function tkdApp() {
                 const { data: { session } } = await this.supabase.auth.getSession();
                 if (session?.user) {
                     await this.startUserSession(session.user);
-                    await this.checkMercadoPagoReturn();
                 }
 
                 this.supabase.auth.onAuthStateChange(async (event, session) => {
@@ -227,7 +227,6 @@ function tkdApp() {
                     if (session?.user) {
                         if (!this.user) {
                             await this.startUserSession(session.user);
-                            await this.checkMercadoPagoReturn();
                         }
                     } else {
                         this.user = null;
@@ -253,136 +252,6 @@ function tkdApp() {
                 if (targetName && (tx.studentName || '').trim().toLowerCase() === targetName) return true;
                 return false;
             });
-        },
-
-        async checkMercadoPagoReturn() {
-            try {
-                const params = new URLSearchParams(window.location.search);
-                const mpStatus = params.get('mp_status') || params.get('collection_status') || params.get('status');
-                const paymentId = params.get('payment_id') || params.get('collection_id');
-                const type = params.get('type') || 'cuota';
-                const studentId = params.get('student_id');
-                const fallbackAmount = Number(params.get('amount') || 0);
-
-                if (paymentId && !localStorage.getItem('cmk-processed-mp-' + paymentId)) {
-                    // Verificación OBLIGATORIA y estricta en el servidor con la API oficial de Mercado Pago
-                    try {
-                        let verifyRes = await fetch('/api/verify-payment', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ payment_id: paymentId })
-                        }).catch(() => null);
-
-                        if (!verifyRes || !verifyRes.ok) {
-                            verifyRes = await fetch('/.netlify/functions/verify-payment', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ payment_id: paymentId })
-                            });
-                        }
-
-                        if (verifyRes.ok) {
-                            const verifyData = await verifyRes.json();
-                            if (verifyData.verified && verifyData.amount > 0) {
-                                localStorage.setItem('cmk-processed-mp-' + paymentId, 'true');
-                                await this.processMercadoPagoApproval({
-                                    paymentId,
-                                    type,
-                                    studentId: studentId || this.linkedStudent?.id,
-                                    amount: verifyData.amount
-                                });
-                            } else {
-                                this.showToast('El pago no pudo ser verificado con Mercado Pago.');
-                            }
-                        }
-                    } catch (err) {
-                        console.warn("Server payment verification failed:", err);
-                    }
-                    window.history.replaceState({}, document.title, window.location.pathname);
-                }
-            } catch (e) {
-                console.warn("Mercado Pago return check:", e);
-            }
-        },
-
-
-        async processMercadoPagoApproval(opts = {}) {
-            const studentId = opts.studentId || this.linkedStudent?.id;
-            let targetStudent = this.students.find(s => s.id === studentId);
-            if (!targetStudent && this.linkedStudent?.id === studentId) {
-                targetStudent = this.linkedStudent;
-            }
-            if (!targetStudent) return;
-
-            const type = opts.type || this.mpPaymentType || 'cuota';
-            const amount = Number(opts.amount || this.mpPaymentAmount || (type === 'examen' ? this.getExamFeeForStudent(targetStudent) : this.calcStudentDebt(studentId)));
-            if (amount <= 0) return;
-
-            const dateObj = new Date();
-            const displayDate = dateObj.toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
-            const dayOfWeek = dateObj.toLocaleDateString('es-AR', { weekday: 'long' });
-            const monthName = dateObj.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-
-            if (type === 'cuota') {
-                const prevDebt = Number(targetStudent.debt || 0);
-                const newDebt = Math.max(0, prevDebt - amount);
-                targetStudent.debt = newDebt;
-
-                // FIFO a desglose mensual
-                let remaining = amount;
-                const entries = this.getStudentMonthlyDebts(targetStudent.id);
-                for (let entry of entries) {
-                    if (entry.paid || remaining <= 0) continue;
-                    if (remaining >= entry.amount) {
-                        remaining -= entry.amount;
-                        entry.paid = true;
-                    } else {
-                        entry.amount -= remaining;
-                        remaining = 0;
-                    }
-                }
-                this.debtDetails = { ...this.debtDetails };
-
-                try {
-                    await this.supabase.from('tkd_students').update({ debt: newDebt }).eq('id', targetStudent.id);
-                } catch (e) {}
-            } else if (type === 'examen') {
-                targetStudent.exam_paid = true;
-                targetStudent.exam_paid_amount = amount;
-                try {
-                    await this.supabase.from('tkd_students').update({ exam_paid: true, exam_paid_amount: amount }).eq('id', targetStudent.id);
-                } catch (e) {}
-            }
-
-            this.addMonthlyRevenue(amount);
-
-            // Registrar transacción en el historial de cobros con método Transferencia (Mercado Pago)
-            const tx = {
-                id: opts.paymentId ? `mp-${opts.paymentId}` : this.createId(),
-                studentId: targetStudent.id,
-                studentName: targetStudent.name,
-                amount: amount,
-                type: type === 'examen' ? 'Derecho a Examen' : 'Cuota Mensual',
-                rank: type === 'examen' ? this.getNextRank(targetStudent.rank) : null,
-                method: 'transferencia',
-                date: displayDate,
-                dayOfWeek: dayOfWeek.charAt(0).toUpperCase() + dayOfWeek.slice(1),
-                month: monthName.charAt(0).toUpperCase() + monthName.slice(1),
-                timestamp: Date.now(),
-                source: 'Mercado Pago'
-            };
-
-            if (!Array.isArray(this.paymentHistory)) this.paymentHistory = [];
-            this.paymentHistory.unshift(tx);
-
-            await this.saveSettingsToDB();
-            this.showMercadoPagoModal = false;
-            this.triggerHaptic('success');
-            this.showToast(`🎉 ¡Pago de ${this.formatMoney(amount)} acreditado por Mercado Pago!`);
-            
-            if (this.userRole === 'student') {
-                await this.loadStudentPortalData();
-            }
         },
 
         // --- AUTENTICACIÓN ---
@@ -569,59 +438,70 @@ function tkdApp() {
 
         async loadStudentPortalData(profile = null) {
             try {
-                // Cargar lista de alumnos para vincular y refrescar
-                const { data: allStudents } = await this.supabase.from('tkd_students').select('*');
-                this.students = Array.isArray(allStudents) ? allStudents.map(s => ({
-                    ...s,
-                    dni: s.dni || '',
-                    cuota_fija: !!s.cuota_fija,
-                    exam_paid: !!s.exam_paid,
-                    exam_paid_amount: Number(s.exam_paid_amount || 0),
-                    debt: Number(s.debt || 0),
-                    archived: !!s.archived
-                })) : [];
-                this.availableStudentsToLink = this.students.filter(s => !s.archived);
-
                 let st = null;
                 const savedStudentId = profile?.student_id || localStorage.getItem(`cmk-student-link-${this.user?.id}`) || this.linkedStudent?.id;
-                
+
+                // Consultar únicamente la ficha del alumno vinculado (nunca la nómina completa)
                 if (savedStudentId) {
-                    st = this.students.find(s => s.id === savedStudentId);
-                    if (!st) {
-                        const { data: singleSt } = await this.supabase.from('tkd_students').select('*').eq('id', savedStudentId).maybeSingle();
-                        if (singleSt) {
-                            st = singleSt;
-                            this.students.push(singleSt);
-                        }
+                    const { data: singleSt, error: stError } = await this.supabase
+                        .from('tkd_students')
+                        .select('*')
+                        .eq('id', savedStudentId)
+                        .maybeSingle();
+
+                    if (stError) {
+                        console.error('Error cargando ficha del alumno:', stError);
+                        this.showToast('No se pudo cargar tu ficha. Revisá tu conexión.');
+                    } else if (singleSt) {
+                        st = singleSt;
                     }
                 }
 
                 if (st) {
-                    this.linkedStudent = {
+                    const normalizedSt = {
                         ...st,
                         dni: st.dni || '',
                         cuota_fija: !!st.cuota_fija,
                         exam_paid: !!st.exam_paid,
                         exam_paid_amount: Number(st.exam_paid_amount || 0),
-                        debt: Number(st.debt || 0)
+                        debt: Number(st.debt || 0),
+                        archived: !!st.archived
                     };
+                    this.linkedStudent = normalizedSt;
+                    this.students = [normalizedSt];
+                    this.availableStudentsToLink = [];
                     if (this.user?.id) localStorage.setItem(`cmk-student-link-${this.user?.id}`, st.id);
+                } else {
+                    this.students = [];
+                    this.availableStudentsToLink = [];
                 }
 
-                // Cargar ajustes, deudas y asistencias del alumno
-                const { data: settingsRows } = await this.supabase.from('tkd_settings').select('*');
-                if (settingsRows && settingsRows.length > 0 && settingsRows[0].user_id) {
-                    this.adminUserId = settingsRows[0].user_id;
+                // Cargar configuración segura del portal (sin payment_history ni deudas de terceros)
+                let settingsData = null;
+                const { data: rpcSettings, error: rpcError } = await this.supabase.rpc('get_student_portal_settings');
+                if (!rpcError && rpcSettings && typeof rpcSettings === 'object') {
+                    settingsData = rpcSettings;
+                } else if (rpcError) {
+                    // Fallback compatible si la RPC aún no fue ejecutada en Supabase
+                    const { data: settingsRows } = await this.supabase
+                        .from('tkd_settings')
+                        .select('price_tiers, exam_tiers, schedules, debt_details, history_data, admin_whatsapp');
+                    settingsData = this.pickLatestSettingsRow(settingsRows || []);
                 }
-                const settingsData = this.pickLatestSettingsRow(settingsRows || []);
+
                 if (settingsData) {
                     if (settingsData.price_tiers) this.priceTiers = { ...this.priceTiers, ...settingsData.price_tiers };
                     if (settingsData.exam_tiers) this.examTiers = { ...this.examTiers, ...settingsData.exam_tiers };
                     if (Array.isArray(settingsData.schedules) && settingsData.schedules.length > 0) this.studentSchedules = settingsData.schedules;
-                    if (settingsData.debt_details) this.debtDetails = settingsData.debt_details;
-                    if (Array.isArray(settingsData.payment_history)) this.paymentHistory = settingsData.payment_history;
-                    if (settingsData.classes) this.classes = Array.isArray(settingsData.classes) ? settingsData.classes : [];
-                    if (settingsData.current_month) this.currentMonth = settingsData.current_month;
+                    if (settingsData.debt_details && typeof settingsData.debt_details === 'object') {
+                        // Conservar exclusivamente el desglose del alumno vinculado
+                        if (st?.id && settingsData.debt_details[st.id]) {
+                            this.debtDetails = { [st.id]: settingsData.debt_details[st.id] };
+                        } else if (st?.id && settingsData.debt_details[String(st.id)]) {
+                            this.debtDetails = { [st.id]: settingsData.debt_details[String(st.id)] };
+                        }
+                    }
+                    if (settingsData.admin_whatsapp) this.adminWhatsapp = settingsData.admin_whatsapp;
 
                     this.migrateExistingDebts();
 
@@ -636,10 +516,12 @@ function tkdApp() {
                             const key = `${c.id || c.date}-${c.dayOfWeek || ''}-${monthName}`;
                             if (seenClassKeys.has(key)) return;
 
+                            const hasAttendeeLists = Array.isArray(c.attendeeIds) || Array.isArray(c.attendees);
                             const matchedById = Array.isArray(c.attendeeIds) && c.attendeeIds.some(id => String(id) === stIdStr);
                             const matchedByName = Array.isArray(c.attendees) && c.attendees.some(name => String(name).trim().toLowerCase() === stNameLower);
 
-                            if (matchedById || matchedByName) {
+                            // Si vino pre-filtrado desde la RPC (sin listas de terceros) o coincide por ID/nombre
+                            if (!hasAttendeeLists || matchedById || matchedByName) {
                                 seenClassKeys.add(key);
                                 attendances.push({
                                     date: c.date,
@@ -650,13 +532,7 @@ function tkdApp() {
                             }
                         };
 
-                        // 1. Clases del mes en curso
-                        if (Array.isArray(this.classes)) {
-                            this.classes.forEach(c => checkAndAdd(c, this.currentMonth || 'Mes en curso', true));
-                        }
-
-                        // 2. Clases históricas
-                        if (settingsData.history_data) {
+                        if (Array.isArray(settingsData.history_data)) {
                             const history = this.normalizeHistoryData(settingsData.history_data);
                             history.forEach(m => {
                                 if (Array.isArray(m.classes)) {
@@ -669,6 +545,9 @@ function tkdApp() {
                 }
             } catch (err) {
                 console.error("Error loading student portal data:", err);
+                this.showToast('Error al cargar los datos del portal.');
+            } finally {
+                this.studentPortalLoading = false;
             }
         },
 
@@ -682,21 +561,23 @@ function tkdApp() {
 
             this.linkByDniLoading = true;
             try {
-                // 1. Buscar en la lista activa o consultar Supabase directamente
-                let st = this.availableStudentsToLink.find(s => {
-                    const studentDni = String(s.dni || '').replace(/\D/g, '').trim();
-                    return studentDni === cleanDni;
-                });
+                let st = null;
 
-                if (!st && this.supabase) {
-                    const { data, error } = await this.supabase
-                        .from('tkd_students')
-                        .select('*')
-                        .eq('dni', cleanDni)
-                        .limit(1);
-
-                    if (data && data.length > 0) {
-                        st = data[0];
+                if (this.supabase) {
+                    // 1. Vincular de forma segura vía RPC (no expone la nómina completa)
+                    const { data: rpcData, error: rpcError } = await this.supabase.rpc('link_student_by_dni', { p_dni: cleanDni });
+                    if (!rpcError && Array.isArray(rpcData) && rpcData.length > 0) {
+                        st = rpcData[0];
+                    } else if (rpcError) {
+                        // Fallback si la RPC aún no fue desplegada
+                        const { data } = await this.supabase
+                            .from('tkd_students')
+                            .select('*')
+                            .eq('dni', cleanDni)
+                            .limit(1);
+                        if (data && data.length > 0) {
+                            st = data[0];
+                        }
                     }
                 }
 
@@ -756,40 +637,45 @@ function tkdApp() {
 
         async saveStudentSelfProfile() {
             if (!this.linkedStudent) return;
-            const cleanDni = (this.studentProfileForm.dni || '').trim();
             const cleanPhone = (this.studentProfileForm.phone || '').trim();
-            const cleanDob = (this.studentProfileForm.dob || '').trim();
             const cleanLocation = (this.studentProfileForm.location || '').trim();
+            const prevPhone = this.linkedStudent.phone;
+            const prevLocation = this.linkedStudent.location;
 
-            this.linkedStudent.dni = cleanDni;
             this.linkedStudent.phone = cleanPhone;
-            this.linkedStudent.dob = cleanDob;
             this.linkedStudent.location = cleanLocation;
 
             try {
                 if (this.supabase) {
-                    await this.supabase
+                    const { error } = await this.supabase
                         .from('tkd_students')
                         .update({
-                            dni: cleanDni,
                             phone: cleanPhone,
-                            dob: cleanDob || null,
                             location: cleanLocation
                         })
                         .eq('id', this.linkedStudent.id);
+
+                    if (error) {
+                        this.linkedStudent.phone = prevPhone;
+                        this.linkedStudent.location = prevLocation;
+                        this.showToast('No se pudieron actualizar tus datos de contacto.');
+                        return;
+                    }
                 }
 
                 // Sincronizar en array local
                 const idx = this.students.findIndex(s => s.id === this.linkedStudent.id);
                 if (idx !== -1) {
-                    this.students[idx] = { ...this.students[idx], ...this.linkedStudent };
+                    this.students[idx] = { ...this.students[idx], phone: cleanPhone, location: cleanLocation };
                 }
 
                 this.showStudentProfileModal = false;
                 this.triggerHaptic('success');
-                this.showToast('✅ ¡Tus datos personales se actualizaron correctamente!');
+                this.showToast('✅ ¡Tus datos de contacto se actualizaron correctamente!');
             } catch (err) {
                 console.error("Error saving personal data:", err);
+                this.linkedStudent.phone = prevPhone;
+                this.linkedStudent.location = prevLocation;
                 this.showToast('Error al guardar datos personales.');
             }
         },
@@ -819,117 +705,14 @@ function tkdApp() {
             }
         },
 
-        openPartialPaymentModal() {
-            if (!this.linkedStudent) {
-                this.showToast('No tenés un perfil vinculado. Avisale al profe.');
-                return;
-            }
-            const currentDebt = this.calcStudentDebt(this.linkedStudent.id);
-            if (currentDebt <= 0) {
-                this.showToast('¡No tenés saldo pendiente para abonar!');
-                return;
-            }
-            this.partialPayAmount = Math.round(currentDebt / 2) || 5000;
-            this.showPartialPayModal = true;
-        },
-
-        closePartialPaymentModal() {
-            this.showPartialPayModal = false;
-        },
-
-        async payWithMercadoPago(type = 'cuota', customAmount = null) {
-            if (!this.linkedStudent) {
-                this.showToast('No tenés un perfil vinculado. Avisale al profe.');
-                return;
-            }
-            this.mpPaymentType = type;
-            const maxDebt = this.calcStudentDebt(this.linkedStudent.id);
-
-            if (customAmount !== null && customAmount !== undefined) {
-                const numCustom = Number(customAmount);
-                if (isNaN(numCustom) || numCustom <= 0) {
-                    this.showToast('Por favor ingresá un monto válido.');
-                    return;
-                }
-                this.mpPaymentAmount = numCustom;
-            } else {
-                this.mpPaymentAmount = type === 'examen' 
-                    ? this.getExamFeeForStudent(this.linkedStudent) 
-                    : maxDebt;
-            }
-
-            if (this.mpPaymentAmount <= 0) {
-                this.showToast('¡No tenés saldo pendiente para abonar!');
-                return;
-            }
-
-            this.showPartialPayModal = false;
-            this.mpLoading = true;
-            try {
-                const reqPayload = {
-                    student_id: this.linkedStudent.id,
-                    student_name: this.linkedStudent.name,
-                    amount: this.mpPaymentAmount,
-                    type: type,
-                    origin_url: window.location.origin
-                };
-
-                let res = await fetch('/api/create-preference', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(reqPayload)
-                }).catch(() => null);
-
-                if (!res || !res.ok) {
-                    res = await fetch('/.netlify/functions/create-preference', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify(reqPayload)
-                    }).catch(() => null);
-                }
-
-                if (res && res.ok) {
-                    const data = await res.json();
-                    if (data?.init_point) {
-                        this.showToast('🥋 Redirigiendo a Mercado Pago...');
-                        window.location.assign(data.init_point);
-                        return;
-                    }
-                } else if (res) {
-                    const errData = await res.json().catch(() => ({}));
-                    console.error("Function Error:", res.status, errData);
-                }
-
-                if (this.supabase?.functions) {
-                    const { data, error } = await this.supabase.functions.invoke('create-mp-preference', {
-                        body: {
-                            student_id: this.linkedStudent.id,
-                            student_name: this.linkedStudent.name,
-                            amount: this.mpPaymentAmount,
-                            type: type
-                        }
-                    });
-                    if (!error && data?.init_point) {
-                        this.showToast('🥋 Redirigiendo a Mercado Pago...');
-                        window.location.assign(data.init_point);
-                        return;
-                    }
-                }
-
-                this.showMercadoPagoModal = true;
-            } catch (err) {
-                console.error("Payment error:", err);
-                this.showMercadoPagoModal = true;
-            } finally {
-                this.mpLoading = false;
-            }
-        },
-
         // --- CONEXIÓN A DB ESTRICTA (SUPABASE) ---
         async loadDataFromDB() {
             try {
-                const { data: studentsData } = await this.supabase.from('tkd_students').select('*').eq('user_id', this.user.id).order('name');
-                if (studentsData) {
+                const { data: studentsData, error: studentsError } = await this.supabase.from('tkd_students').select('*').eq('user_id', this.user.id).order('name');
+                if (studentsError) {
+                    console.error('Error cargando alumnos:', studentsError);
+                    this.showToast('Error al cargar alumnos desde Supabase');
+                } else if (studentsData) {
                     this.students = studentsData.map(s => ({
                         ...s,
                         dni: s.dni || '',
@@ -940,10 +723,14 @@ function tkdApp() {
                     }));
                 }
 
-                const { data: settingsRows } = await this.supabase
+                const { data: settingsRows, error: settingsError } = await this.supabase
                     .from('tkd_settings')
                     .select('*')
                     .eq('user_id', this.user.id);
+                if (settingsError) {
+                    console.error('Error cargando configuración:', settingsError);
+                    this.showToast('Error al cargar configuración desde Supabase');
+                }
                 const settingsData = this.pickLatestSettingsRow(settingsRows || []);
                 if (settingsData) {
                     this.historyData = this.normalizeHistoryData(settingsData.history_data || []);
@@ -1001,7 +788,7 @@ function tkdApp() {
                     }
 
                     // Cargar desglose de deudas
-                    if (settingsData.debt_details && typeof settingsData.debt_details === 'object') {
+                    if (settingsData.debt_details && typeof settingsData.debt_details === 'object' && Object.keys(settingsData.debt_details).length > 0) {
                         this.debtDetails = settingsData.debt_details;
                     }
                     this.updateLocalCache();
@@ -1009,7 +796,10 @@ function tkdApp() {
                 } else {
                     if (this.isOnline) await this.supabase.from('tkd_settings').insert({ user_id: this.user.id });
                 }
-            } catch (e) { console.error(e); }
+            } catch (e) {
+                console.error('Error de red en loadDataFromDB:', e);
+                this.showToast('Error de conexión al sincronizar datos');
+            }
         },
 
         loadLocalCache() {
@@ -1100,8 +890,20 @@ function tkdApp() {
                 if (!res.price_tiers && meta.price_tiers) res.price_tiers = meta.price_tiers;
                 if (!res.exam_tiers && meta.exam_tiers) res.exam_tiers = meta.exam_tiers;
                 if (!res.schedules && meta.schedules) res.schedules = meta.schedules;
-                if (!res.debt_details && meta.debt_details) res.debt_details = meta.debt_details;
-                if (!res.payment_history && meta.payment_history) res.payment_history = meta.payment_history;
+
+                const hasDebtDetails = res.debt_details && typeof res.debt_details === 'object' && Object.keys(res.debt_details).length > 0;
+                const hasMetaDebtDetails = meta.debt_details && typeof meta.debt_details === 'object' && Object.keys(meta.debt_details).length > 0;
+                if (!hasDebtDetails && hasMetaDebtDetails) {
+                    res.debt_details = meta.debt_details;
+                } else if (hasMetaDebtDetails) {
+                    res.debt_details = { ...meta.debt_details, ...res.debt_details };
+                }
+
+                const hasPaymentHistory = Array.isArray(res.payment_history) && res.payment_history.length > 0;
+                const hasMetaPaymentHistory = Array.isArray(meta.payment_history) && meta.payment_history.length > 0;
+                if (!hasPaymentHistory && hasMetaPaymentHistory) {
+                    res.payment_history = meta.payment_history;
+                }
             }
             return res;
         },
@@ -1201,44 +1003,61 @@ function tkdApp() {
                 debt_details: this.debtDetails,
                 exam_tiers: this.examTiers,
                 schedules: this.studentSchedules,
-                payment_history: this.paymentHistory
+                payment_history: this.paymentHistory,
+                admin_whatsapp: this.adminWhatsapp
             };
 
-            const { data: updatedRows, error: updateError } = await this.supabase
-                .from('tkd_settings')
-                .update(payload)
-                .eq('user_id', targetUserId)
-                .select('user_id');
-            
-            if (updateError) {
-                // Fallback si alguna columna no existe aún en Supabase: guardamos en history_data
-                const simplifiedPayload = {
-                    user_id: targetUserId,
-                    revenue: 0,
-                    history_data: historyCopy,
-                    last_billed: this.lastBilled
-                };
-                const retryRes = await this.supabase
+            try {
+                const { data: updatedRows, error: updateError } = await this.supabase
                     .from('tkd_settings')
-                    .update(simplifiedPayload)
+                    .update(payload)
                     .eq('user_id', targetUserId)
                     .select('user_id');
                 
-                if (retryRes.error || !retryRes.data?.length) {
-                    await this.supabase.from('tkd_settings').insert(simplifiedPayload);
-                }
-            } else if (!updatedRows || updatedRows.length === 0) {
-                const { error: insertError } = await this.supabase.from('tkd_settings').insert(payload);
-                if (insertError) {
-                    await this.supabase.from('tkd_settings').insert({
+                if (updateError) {
+                    // Fallback si alguna columna no existe aún en Supabase: guardamos en history_data
+                    const simplifiedPayload = {
                         user_id: targetUserId,
                         revenue: 0,
                         history_data: historyCopy,
                         last_billed: this.lastBilled
-                    });
+                    };
+                    const retryRes = await this.supabase
+                        .from('tkd_settings')
+                        .update(simplifiedPayload)
+                        .eq('user_id', targetUserId)
+                        .select('user_id');
+                    
+                    if (retryRes.error || !retryRes.data?.length) {
+                        const { error: fallbackInsertErr } = await this.supabase.from('tkd_settings').insert(simplifiedPayload);
+                        if (fallbackInsertErr) {
+                            console.error('Error guardando settings (fallback):', fallbackInsertErr);
+                            this.showToast('Error al guardar cambios en Supabase');
+                            return false;
+                        }
+                    }
+                } else if (!updatedRows || updatedRows.length === 0) {
+                    const { error: insertError } = await this.supabase.from('tkd_settings').insert(payload);
+                    if (insertError) {
+                        const { error: simpleInsertError } = await this.supabase.from('tkd_settings').insert({
+                            user_id: targetUserId,
+                            revenue: 0,
+                            history_data: historyCopy,
+                            last_billed: this.lastBilled
+                        });
+                        if (simpleInsertError) {
+                            console.error('Error insertando settings:', simpleInsertError);
+                            this.showToast('Error al guardar configuración en Supabase');
+                            return false;
+                        }
+                    }
                 }
+                return true;
+            } catch (err) {
+                console.error('Error de red en saveSettingsToDB:', err);
+                this.showToast('Sin conexión: no se pudo guardar en Supabase');
+                return false;
             }
-            return true;
         },
 
         getExamFeeForStudent(student) {
@@ -1264,6 +1083,7 @@ function tkdApp() {
                 negros: Number(this.examTiers?.negros) || 25000
             };
             this.editSchedules = JSON.parse(JSON.stringify(this.studentSchedules || []));
+            this.editAdminWhatsapp = this.adminWhatsapp || '5491138245582';
             this.settingsTab = 'tuition';
             this.showSettingsModal = true;
         },
@@ -1290,6 +1110,9 @@ function tkdApp() {
                 negros: Number(this.editExamTiers.negros) || 25000
             };
             this.studentSchedules = JSON.parse(JSON.stringify(this.editSchedules));
+            // Guardar número de WhatsApp del profe (solo dígitos)
+            const cleanWa = String(this.editAdminWhatsapp || '').replace(/\D/g, '');
+            if (cleanWa.length >= 10) this.adminWhatsapp = cleanWa;
             this.editTiers = { ...this.priceTiers };
             this.editExamTiers = { ...this.examTiers };
             
@@ -1298,14 +1121,14 @@ function tkdApp() {
             if (ok) {
                 this.showSettingsModal = false;
                 this.triggerHaptic('success');
-                this.showToast('Ajustes y valores de examen guardados correctamente');
+                this.showToast('Ajustes guardados correctamente');
             }
         },
 
-        showToast(msg) {
+        showToast(msg, duration = 3500) {
             if (this.toastTimer) clearTimeout(this.toastTimer);
             this.toastMsg = msg;
-            this.toastTimer = setTimeout(() => { this.toastMsg = ''; this.toastTimer = null; }, 3500);
+            this.toastTimer = setTimeout(() => { this.toastMsg = ''; this.toastTimer = null; }, duration);
         },
 
         // --- CUOTAS ESCALONADAS ---
@@ -1404,34 +1227,105 @@ function tkdApp() {
             const s = this.students.find(st => st.id === studentId) || (this.linkedStudent?.id === studentId ? this.linkedStudent : null) || this.availableStudentsToLink?.find(st => st.id === studentId);
             const actualDebt = Number(s?.debt || 0);
 
-            let entries = Array.isArray(this.debtDetails[studentId]) ? this.debtDetails[studentId] : [];
+            const hasDirectKey = Array.isArray(this.debtDetails[studentId]);
+            const rawEntries = hasDirectKey
+                ? this.debtDetails[studentId]
+                : (Array.isArray(this.debtDetails[String(studentId)]) ? this.debtDetails[String(studentId)] : []);
 
-            // Si el alumno tiene deuda en la base de datos pero todas las entradas de debtDetails están marcadas como pagadas o vacías
-            const unpaidTotal = entries.filter(d => !d.paid && Number(d.amount || 0) > 0).reduce((sum, d) => sum + Number(d.amount || 0), 0);
+            const isValidMonthKey = (m) => typeof m === 'string' && /^\d{4}-\d{2}$/.test(m);
 
-            if (actualDebt > 0 && unpaidTotal === 0) {
-                // Hay inconsistencia: el alumno debe en BD pero debtDetails decía pagado. Reconciliar al monto real de BD
-                entries = [{
-                    month: 'legacy',
-                    label: 'Cuota Pendiente',
-                    amount: actualDebt,
-                    paid: false
-                }];
-                this.debtDetails[studentId] = entries;
-            } else if (actualDebt === 0 && unpaidTotal > 0) {
+            // Agrupar y consolidar entradas válidas por mes (YYYY-MM)
+            const byMonth = new Map();
+            const paidMonths = new Set();
+            let needsSync = !hasDirectKey && rawEntries.length > 0;
+
+            for (const item of rawEntries) {
+                if (!item || !isValidMonthKey(item.month)) {
+                    needsSync = true;
+                    continue;
+                }
+                const monthKey = item.month;
+                const expectedLabel = this.getMonthLabel(monthKey);
+                const amount = Number(item.amount || 0);
+                const paidAmount = Number(item.paidAmount || 0);
+                const isPaid = !!item.paid;
+
+                if (isPaid) paidMonths.add(monthKey);
+
+                if (!byMonth.has(monthKey)) {
+                    if (item.label !== expectedLabel) {
+                        item.label = expectedLabel;
+                    }
+                    byMonth.set(monthKey, item);
+                } else {
+                    needsSync = true;
+                    const existing = byMonth.get(monthKey);
+                    existing.amount = Number(existing.amount || 0) + amount;
+                    if (paidAmount > 0) {
+                        existing.paidAmount = Number(existing.paidAmount || 0) + paidAmount;
+                    }
+                    existing.paid = !!existing.paid && isPaid;
+                    existing.label = expectedLabel;
+                }
+            }
+
+            let entries = Array.from(byMonth.values());
+            const isSorted = entries.every((e, i) => i === 0 || entries[i - 1].month.localeCompare(e.month) <= 0);
+            if (!isSorted) {
+                entries.sort((a, b) => a.month.localeCompare(b.month));
+                needsSync = true;
+            }
+
+            const unpaidTotal = entries
+                .filter(d => !d.paid && Number(d.amount || 0) > 0)
+                .reduce((sum, d) => sum + Number(d.amount || 0), 0);
+
+            if (actualDebt === 0 && unpaidTotal > 0) {
                 // Alumno está al día en BD
-                entries.forEach(e => e.paid = true);
-            } else if (entries.length === 0 && actualDebt > 0) {
-                entries = [{
-                    month: 'legacy',
-                    label: 'Cuota Pendiente',
-                    amount: actualDebt,
-                    paid: false
-                }];
+                entries.forEach(e => { e.paid = true; });
+            } else if (actualDebt > 0 && unpaidTotal === 0) {
+                // Reconstruir el desglose mes a mes en lugar de agrupar todo en 'Deuda anterior'
+                const today = new Date();
+                const refKey = isValidMonthKey(this.lastBilled)
+                    ? this.lastBilled
+                    : `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+                const [refYear, refMonth] = refKey.split('-').map(Number);
+
+                const currentTier = Number(this.priceTiers?.lastApplied) || 1;
+                const monthlyFee = s?.cuota_fija
+                    ? Number(s.tuition || 0)
+                    : Number(this.priceTiers?.[`tier${currentTier}`] || this.priceTiers?.tier1 || s?.tuition || 0);
+
+                let remaining = actualDebt;
+                const generated = [];
+                let offset = 0;
+
+                while (remaining > 0 && offset < 24) {
+                    const d = new Date(refYear, refMonth - 1 - offset, 1);
+                    const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                    offset++;
+
+                    if (paidMonths.has(monthKey)) continue;
+
+                    const chunk = (monthlyFee > 0 && remaining > monthlyFee) ? monthlyFee : remaining;
+                    generated.push({
+                        month: monthKey,
+                        label: this.getMonthLabel(monthKey),
+                        amount: chunk,
+                        paid: false
+                    });
+                    remaining -= chunk;
+                }
+
+                entries = [...entries, ...generated].sort((a, b) => a.month.localeCompare(b.month));
+                needsSync = true;
+            }
+
+            if (needsSync) {
                 this.debtDetails[studentId] = entries;
             }
 
-            return entries;
+            return hasDirectKey && !needsSync ? rawEntries : entries;
         },
 
         getUnpaidMonths(studentId) {
@@ -1499,15 +1393,13 @@ function tkdApp() {
             for (let s of studentsToCheck) {
                 const currentDebt = Number(s.debt || 0);
                 const existingEntries = Array.isArray(this.debtDetails[s.id]) ? this.debtDetails[s.id] : [];
-                const unpaidSum = existingEntries.filter(d => !d.paid && Number(d.amount || 0) > 0).reduce((sum, d) => sum + Number(d.amount || 0), 0);
-                
-                if (currentDebt > 0 && unpaidSum === 0) {
-                    this.debtDetails[s.id] = [{
-                        month: 'legacy',
-                        label: 'Cuota Pendiente',
-                        amount: currentDebt,
-                        paid: false
-                    }];
+                const hasOnlyLegacy = existingEntries.some(d => d.month === 'legacy');
+                const unpaidValidSum = existingEntries
+                    .filter(d => !d.paid && /^\d{4}-\d{2}$/.test(d.month || '') && Number(d.amount || 0) > 0)
+                    .reduce((sum, d) => sum + Number(d.amount || 0), 0);
+
+                if (currentDebt > 0 && (unpaidValidSum === 0 || hasOnlyLegacy)) {
+                    this.debtDetails[s.id] = this.getStudentMonthlyDebts(s.id);
                     migrated = true;
                 }
             }
@@ -1516,18 +1408,70 @@ function tkdApp() {
             }
         },
 
+        // --- NORMALIZACIÓN DE TELÉFONOS ARGENTINA PARA WHATSAPP ---
+        normalizeArgentinaPhone(phone) {
+            if (!phone) return '';
+            let p = String(phone).replace(/\D/g, '');
+            if (!p) return '';
+
+            // Quitar prefijo internacional 00 si existe
+            if (p.startsWith('00')) p = p.slice(2);
+
+            // Si ya viene con 549 + 10 dígitos (ej: 5491138245582)
+            if (p.startsWith('549')) {
+                let rest = p.slice(3);
+                if (rest.startsWith('0')) rest = rest.slice(1);
+                // Quitar "15" intermedio tras código de área de 2, 3 o 4 dígitos si sobran 2 dígitos
+                if (rest.length === 12) {
+                    const m = rest.match(/^(\d{2,4})15(\d{6,8})$/);
+                    if (m && (m[1].length + m[2].length === 10)) {
+                        rest = m[1] + m[2];
+                    }
+                }
+                return '549' + rest;
+            }
+
+            // Quitar 54 sin 9 para normalizar el resto de forma uniforme
+            if (p.startsWith('54') && p.length >= 11) {
+                p = p.slice(2);
+            }
+
+            // Quitar 0 inicial de larga distancia nacional (ej: 011, 0351)
+            if (p.startsWith('0')) p = p.slice(1);
+
+            // Quitar "15" inicial (ej: 15-5555-6666 -> 1155556666 en AMBA)
+            if (p.startsWith('15') && p.length === 10) {
+                p = '11' + p.slice(2);
+            }
+
+            // Quitar "15" intermedio tras código de área (ej: 351-15-6123456 o 11-15-55556666 -> 10 dígitos)
+            if (p.length === 12) {
+                const m = p.match(/^(\d{2,4})15(\d{6,8})$/);
+                if (m && (m[1].length + m[2].length === 10)) {
+                    p = m[1] + m[2];
+                }
+            }
+
+            // Si tiene 8 dígitos locales sin código de área (AMBA), anteponer 11
+            if (p.length === 8) {
+                p = '11' + p;
+            }
+
+            return p.length >= 8 ? ('549' + p) : p;
+        },
+
+        buildWhatsAppUrl(phone, message = '') {
+            const normalized = this.normalizeArgentinaPhone(phone);
+            if (!normalized) return '#';
+            return message
+                ? 'https://wa.me/' + normalized + '?text=' + encodeURIComponent(message)
+                : 'https://wa.me/' + normalized;
+        },
+
         buildWhatsAppDebtUrl(student) {
             if (!student || !student.phone) return '#';
             const unpaid = this.getUnpaidMonths(student.id);
             if (unpaid.length === 0) return '#';
-
-            let rawPhone = String(student.phone).replace(/\D/g, '');
-            // Normalizar formato celular Argentina: 549 + código de área + número
-            if (rawPhone.startsWith('0')) rawPhone = rawPhone.slice(1);
-            if (rawPhone.startsWith('15') && rawPhone.length === 10) rawPhone = '11' + rawPhone.slice(2);
-            if (rawPhone.length === 10) rawPhone = '549' + rawPhone;
-            else if (rawPhone.length === 11 && rawPhone.startsWith('54')) rawPhone = '549' + rawPhone.slice(2);
-            else if (!rawPhone.startsWith('54') && rawPhone.length >= 8) rawPhone = '549' + rawPhone;
 
             const firstName = (student.name || '').trim().split(' ')[0];
             const lines = unpaid.map(d => `• ${d.label}: ${this.formatMoney(d.amount)}`);
@@ -1539,47 +1483,88 @@ function tkdApp() {
                 + `*Total a abonar:* ${this.formatMoney(total)}\n\n`
                 + `¡Muchas gracias! 🙏🥋`;
 
-            return 'https://wa.me/' + rawPhone + '?text=' + encodeURIComponent(msg);
+            return this.buildWhatsAppUrl(student.phone, msg);
         },
 
         // --- MOTOR DE MESES ---
+        getMonthsBetweenKeys(fromKey, toKey) {
+            const isValid = (k) => typeof k === 'string' && /^\d{4}-\d{2}$/.test(k);
+            if (!isValid(toKey)) return [];
+            if (!isValid(fromKey)) return [toKey];
+            const [fy, fm] = fromKey.split('-').map(Number);
+            const [ty, tm] = toKey.split('-').map(Number);
+            const startTotal = fy * 12 + (fm - 1);
+            const endTotal = ty * 12 + (tm - 1);
+            if (endTotal <= startTotal) return [];
+
+            const months = [];
+            const maxMonths = Math.min(endTotal - startTotal, 12);
+            const firstTotal = endTotal - maxMonths + 1;
+            for (let t = firstTotal; t <= endTotal; t++) {
+                const y = Math.floor(t / 12);
+                const m = (t % 12) + 1;
+                months.push(`${y}-${String(m).padStart(2, '0')}`);
+            }
+            return months;
+        },
+
         async checkNewMonthBilling() {
             if (this.billingInProgress || !this.isOnline) return;
             this.billingInProgress = true;
-            const today = new Date();
-            const currentMonthKey = today.getFullYear() + '-' + (today.getMonth() + 1).toString().padStart(2, '0');
+            const { monthKey: currentMonthKey } = this.getArgentinaDateParts();
 
             try {
-                if (this.lastBilled !== currentMonthKey && this.students.length > 0) {
-                    const previousDebts = new Map(this.students.map(s => [s.id, Number(s.debt || 0)]));
-                    const previousLastBilled = this.lastBilled;
-                    for (let s of this.students) {
-                        if (s.archived) continue; // No facturar a archivados
-                        // Cuota fija usa su tuition, normales usan tier1 (base)
-                        const monthlyAmount = s.cuota_fija ? Number(s.tuition) : Number(this.priceTiers.tier1);
-                        s.debt = Number(s.debt) + monthlyAmount;
+                if (this.lastBilled && this.lastBilled !== currentMonthKey && this.students.length > 0) {
+                    const monthsToBill = this.getMonthsBetweenKeys(this.lastBilled, currentMonthKey);
+                    if (monthsToBill.length > 0) {
+                        const previousDebts = new Map(this.students.map(s => [s.id, Number(s.debt || 0)]));
+                        const previousDebtDetails = JSON.parse(JSON.stringify(this.debtDetails || {}));
+                        const previousLastBilled = this.lastBilled;
 
-                        // Crear entrada mensual en debtDetails
-                        if (!Array.isArray(this.debtDetails[s.id])) this.debtDetails[s.id] = [];
-                        this.debtDetails[s.id].push({
-                            month: currentMonthKey,
-                            label: this.getMonthLabel(currentMonthKey),
-                            amount: monthlyAmount,
-                            paid: false
-                        });
+                        for (const s of this.students) {
+                            if (s.archived) continue; // No facturar a archivados
+                            const monthlyAmount = s.cuota_fija ? Number(s.tuition) : Number(this.priceTiers.tier1);
+                            if (!Array.isArray(this.debtDetails[s.id])) this.debtDetails[s.id] = [];
 
-                        await this.supabase.from('tkd_students').update({ debt: s.debt }).eq('id', s.id);
+                            let studentChanged = false;
+                            for (const mKey of monthsToBill) {
+                                const alreadyExists = this.debtDetails[s.id].some(d => d && d.month === mKey);
+                                if (alreadyExists) continue;
+
+                                s.debt = Number(s.debt || 0) + monthlyAmount;
+                                this.debtDetails[s.id].push({
+                                    month: mKey,
+                                    label: this.getMonthLabel(mKey),
+                                    amount: monthlyAmount,
+                                    paid: false
+                                });
+                                studentChanged = true;
+                            }
+
+                            if (studentChanged) {
+                                const { error } = await this.supabase.from('tkd_students').update({ debt: s.debt }).eq('id', s.id);
+                                if (error) {
+                                    console.error('Error facturando alumno:', s.id, error);
+                                }
+                            }
+                        }
+
+                        this.debtDetails = { ...this.debtDetails };
+                        this.lastBilled = currentMonthKey;
+                        // Resetear tier aplicado al empezar mes nuevo
+                        this.priceTiers.lastApplied = 1;
+                        const saved = await this.saveSettingsToDB();
+                        if (!saved) {
+                            this.students = this.students.map(s => ({ ...s, debt: previousDebts.get(s.id) ?? s.debt }));
+                            this.debtDetails = previousDebtDetails;
+                            this.lastBilled = previousLastBilled;
+                            return;
+                        }
+                        const msg = monthsToBill.length > 1
+                            ? `Cuotas agregadas para ${monthsToBill.length} meses pendientes`
+                            : 'Nuevo mes: cuotas agregadas a la deuda';
+                        this.showToast(msg);
                     }
-                    this.lastBilled = currentMonthKey;
-                    // Resetear tier aplicado al empezar mes nuevo
-                    this.priceTiers.lastApplied = 1;
-                    const saved = await this.saveSettingsToDB();
-                    if (!saved) {
-                        this.students = this.students.map(s => ({ ...s, debt: previousDebts.get(s.id) ?? s.debt }));
-                        this.lastBilled = previousLastBilled;
-                        return;
-                    }
-                    this.showToast('Nuevo mes: cuotas agregadas a la deuda');
                 } else if (!this.lastBilled) {
                     this.lastBilled = currentMonthKey;
                     this.priceTiers.lastApplied = 1;
@@ -1597,9 +1582,7 @@ function tkdApp() {
         // Ajuste automático: si pasamos de tier (días 11-20 o días 21+), sumar la diferencia a quienes no pagaron la cuota actual
         async applyTierAdjustment() {
             if (!this.isOnline) return;
-            const today = new Date();
-            const day = today.getDate();
-            const currentMonthKey = today.getFullYear() + '-' + (today.getMonth() + 1).toString().padStart(2, '0');
+            const { day, monthKey: currentMonthKey } = this.getArgentinaDateParts();
 
             let currentTier = 1;
             if (day > 20) currentTier = 3;
@@ -1617,39 +1600,29 @@ function tkdApp() {
 
                 if (diff > 0) {
                     const previousDebts = new Map(this.students.map(s => [s.id, Number(s.debt || 0)]));
+                    const previousDebtDetails = JSON.parse(JSON.stringify(this.debtDetails || {}));
                     let adjusted = 0;
 
                     for (let s of this.students) {
                         if (s.archived || s.cuota_fija) continue; // No aplicar recargo a archivados ni cuota fija
 
-                        const monthEntries = this.getStudentMonthlyDebts(s.id);
-                        const currentMonthEntry = monthEntries.find(d => d.month === currentMonthKey);
-
-                        // Aplica recargo si:
-                        // 1) Existe la entrada del mes actual y no está pagada completamente (!currentMonthEntry.paid)
-                        // 2) O no existe entrada del mes actual pero el alumno tiene deuda acumulada (> 0)
-                        let shouldAdjust = false;
-                        if (currentMonthEntry && !currentMonthEntry.paid) {
-                            shouldAdjust = true;
-                        } else if (!currentMonthEntry && Number(s.debt || 0) > 0) {
-                            shouldAdjust = true;
+                        // Evitar recargo de mora a alumnos recién inscriptos en el mes actual
+                        if (s.created_at) {
+                            const createdParts = this.getArgentinaDateParts(new Date(s.created_at));
+                            if (createdParts.monthKey === currentMonthKey) continue;
                         }
 
-                        if (shouldAdjust) {
+                        const monthEntries = this.getStudentMonthlyDebts(s.id);
+                        const currentMonthEntry = monthEntries.find(d => d.month === currentMonthKey);
+                        if (currentMonthEntry?.enrolledThisMonth) continue;
+
+                        // Aplica recargo si existe la entrada del mes actual y no está pagada completamente
+                        if (currentMonthEntry && !currentMonthEntry.paid) {
                             s.debt = Number(s.debt || 0) + diff;
+                            currentMonthEntry.amount = Number(currentMonthEntry.amount || 0) + diff;
 
-                            if (currentMonthEntry) {
-                                currentMonthEntry.amount = Number(currentMonthEntry.amount || 0) + diff;
-                            } else if (monthEntries.length > 0) {
-                                const unpaidEntries = monthEntries.filter(d => !d.paid);
-                                const targetEntry = unpaidEntries[unpaidEntries.length - 1] || monthEntries[monthEntries.length - 1];
-                                if (targetEntry) {
-                                    targetEntry.amount = Number(targetEntry.amount || 0) + diff;
-                                }
-                            }
-
-                            await this.supabase.from('tkd_students').update({ debt: s.debt }).eq('id', s.id);
-                            adjusted++;
+                            const { error } = await this.supabase.from('tkd_students').update({ debt: s.debt }).eq('id', s.id);
+                            if (!error) adjusted++;
                         }
                     }
 
@@ -1661,6 +1634,7 @@ function tkdApp() {
                         this.students.forEach(s => {
                             if (previousDebts.has(s.id)) s.debt = previousDebts.get(s.id);
                         });
+                        this.debtDetails = previousDebtDetails;
                         return;
                     }
 
@@ -1683,127 +1657,147 @@ function tkdApp() {
         },
 
         async confirmPayment() {
-            if (!this.paymentStudent) return;
+            if (this.savingPayment || !this.paymentStudent) return;
             const amount = Number(this.paymentAmount) || 0;
             if (amount <= 0) {
                 this.showToast('Ingresá un monto válido');
                 return;
             }
 
+            this.savingPayment = true;
             const previousDebt = Number(this.paymentStudent.debt || 0);
+            const previousDebtDetails = JSON.parse(JSON.stringify(this.debtDetails || {}));
+            const previousPaymentHistory = JSON.parse(JSON.stringify(this.paymentHistory || []));
 
-            // Restar del debt, si queda < 0 poner en 0
-            const newDebt = Math.max(0, previousDebt - amount);
-            this.paymentStudent.debt = newDebt;
+            try {
+                // Restar del debt, si queda < 0 poner en 0
+                const newDebt = Math.max(0, previousDebt - amount);
+                this.paymentStudent.debt = newDebt;
 
-            // Aplicar pago FIFO a desglose mensual y registrar qué meses se cubrieron
-            let remaining = amount;
-            const entries = this.getStudentMonthlyDebts(this.paymentStudent.id);
-            const affectedMonths = [];
-            let hadPartial = false;
+                // Aplicar pago FIFO a desglose mensual y registrar qué meses se cubrieron
+                let remaining = amount;
+                const entries = this.getStudentMonthlyDebts(this.paymentStudent.id);
+                const affectedMonths = [];
+                let hadPartial = false;
 
-            for (let entry of entries) {
-                if (entry.paid || remaining <= 0) continue;
-                const prevEntryAmount = Number(entry.amount || 0);
-                const monthLabel = entry.label || this.getMonthLabel(entry.month);
+                for (let entry of entries) {
+                    if (entry.paid || remaining <= 0) continue;
+                    const prevEntryAmount = Number(entry.amount || 0);
+                    const monthLabel = entry.label || this.getMonthLabel(entry.month);
 
-                if (remaining >= prevEntryAmount) {
-                    remaining -= prevEntryAmount;
-                    entry.paid = true;
-                    entry.paidAmount = (entry.paidAmount || 0) + prevEntryAmount;
-                    affectedMonths.push(monthLabel);
-                } else {
-                    entry.amount = prevEntryAmount - remaining;
-                    entry.paidAmount = (entry.paidAmount || 0) + remaining;
-                    hadPartial = true;
-                    affectedMonths.push(`${monthLabel} (Parcial)`);
-                    remaining = 0;
-                }
-            }
-            this.debtDetails = { ...this.debtDetails };
-
-            this.addMonthlyRevenue(amount);
-
-            // Registrar transacción en el historial de cobros con fecha, día, método y mes exacto
-            const dateObj = new Date();
-            const displayDate = dateObj.toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
-            const dayOfWeek = dateObj.toLocaleDateString('es-AR', { weekday: 'long' });
-            const currentMonthName = dateObj.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-            const currentMonthCapitalized = currentMonthName.charAt(0).toUpperCase() + currentMonthName.slice(1);
-
-            let typeLabel = 'Cuota Mensual';
-            if (affectedMonths.length > 0) {
-                typeLabel = hadPartial ? `Pago Parcial - ${affectedMonths.join(', ')}` : `Cuota ${affectedMonths.join(', ')}`;
-            } else {
-                typeLabel = `Cuota ${currentMonthCapitalized}`;
-            }
-
-            const tx = {
-                id: this.createId(),
-                studentId: this.paymentStudent.id,
-                studentName: this.paymentStudent.name,
-                amount: amount,
-                type: typeLabel,
-                concept: typeLabel,
-                method: this.paymentMethod || 'efectivo',
-                date: displayDate,
-                dayOfWeek: dayOfWeek.charAt(0).toUpperCase() + dayOfWeek.slice(1),
-                month: currentMonthCapitalized,
-                timestamp: Date.now()
-            };
-            if (!Array.isArray(this.paymentHistory)) this.paymentHistory = [];
-            this.paymentHistory.unshift(tx);
-
-            // Actualizar en la lista de students
-            const index = this.students.findIndex(s => s.id === this.paymentStudent.id);
-            if (index !== -1) this.students[index] = { ...this.paymentStudent };
-
-            if (this.user) {
-                if (!this.isOnline) {
-                    this.enqueueOfflineAction({ type: 'updateStudent', id: this.paymentStudent.id, payload: { debt: newDebt } });
-                    this.saveSettingsToDB();
-                } else {
-                    const { error } = await this.supabase.from('tkd_students').update({ debt: newDebt }).eq('id', this.paymentStudent.id);
-                    if (error) {
-                        this.addMonthlyRevenue(-amount); // Revertir sumatoria
-                        this.paymentStudent.debt = previousDebt;
-                        if (index !== -1) this.students[index] = { ...this.paymentStudent };
-                        this.showToast('Error al actualizar deuda');
-                        return;
-                    }
-                    const saved = await this.saveSettingsToDB();
-                    if (!saved) {
-                        this.addMonthlyRevenue(-amount);
-                        this.paymentStudent.debt = previousDebt;
-                        if (index !== -1) this.students[index] = { ...this.paymentStudent };
-                        return;
+                    if (remaining >= prevEntryAmount) {
+                        remaining -= prevEntryAmount;
+                        entry.paid = true;
+                        entry.paidAmount = (entry.paidAmount || 0) + prevEntryAmount;
+                        affectedMonths.push(monthLabel);
+                    } else {
+                        entry.amount = prevEntryAmount - remaining;
+                        entry.paidAmount = (entry.paidAmount || 0) + remaining;
+                        hadPartial = true;
+                        affectedMonths.push(`${monthLabel} (Parcial)`);
+                        remaining = 0;
                     }
                 }
-            }
+                this.debtDetails = { ...this.debtDetails };
 
-            // Actualizar activeStudent si está abierto el perfil
-            if (this.activeStudent && this.activeStudent.id === this.paymentStudent.id) {
-                this.activeStudent.debt = newDebt;
-            }
+                this.addMonthlyRevenue(amount);
 
-            this.showPaymentModal = false;
-            // Cerrar también el perfil del alumno al confirmar cobro
-            this.closeProfileModal();
-            this.triggerHaptic('success');
-            if (newDebt > 0) {
-                this.showToast('Pago parcial registrado. Resta: ' + this.formatMoney(newDebt));
-            } else {
-                this.showToast('Cobro registrado. Cuota al día');
+                // Registrar transacción en el historial de cobros con fecha en zona horaria Argentina (UTC-3)
+                const dateObj = new Date();
+                const arOpts = { timeZone: 'America/Argentina/Buenos_Aires' };
+                const displayDate = dateObj.toLocaleDateString('es-AR', { ...arOpts, day: '2-digit', month: 'short', year: 'numeric' });
+                const dayOfWeek = dateObj.toLocaleDateString('es-AR', { ...arOpts, weekday: 'long' });
+                const currentMonthName = dateObj.toLocaleDateString('es-AR', { ...arOpts, month: 'long', year: 'numeric' });
+                const currentMonthCapitalized = currentMonthName.charAt(0).toUpperCase() + currentMonthName.slice(1);
+
+                let typeLabel = 'Cuota Mensual';
+                if (affectedMonths.length > 0) {
+                    typeLabel = hadPartial ? `Pago Parcial - ${affectedMonths.join(', ')}` : `Cuota ${affectedMonths.join(', ')}`;
+                } else {
+                    typeLabel = `Cuota ${currentMonthCapitalized}`;
+                }
+
+                const tx = {
+                    id: this.createId(),
+                    studentId: this.paymentStudent.id,
+                    studentName: this.paymentStudent.name,
+                    amount: amount,
+                    type: typeLabel,
+                    concept: typeLabel,
+                    method: this.paymentMethod || 'efectivo',
+                    date: displayDate,
+                    dayOfWeek: dayOfWeek.charAt(0).toUpperCase() + dayOfWeek.slice(1),
+                    month: currentMonthCapitalized,
+                    timestamp: Date.now()
+                };
+                if (!Array.isArray(this.paymentHistory)) this.paymentHistory = [];
+                this.paymentHistory.unshift(tx);
+
+                // Actualizar en la lista de students
+                const index = this.students.findIndex(s => s.id === this.paymentStudent.id);
+                if (index !== -1) this.students[index] = { ...this.paymentStudent };
+
+                const rollback = () => {
+                    this.addMonthlyRevenue(-amount);
+                    this.paymentStudent.debt = previousDebt;
+                    this.debtDetails = previousDebtDetails;
+                    this.paymentHistory = previousPaymentHistory;
+                    if (index !== -1) this.students[index] = { ...this.paymentStudent };
+                };
+
+                if (this.user) {
+                    if (!this.isOnline) {
+                        this.enqueueOfflineAction({ type: 'updateStudent', id: this.paymentStudent.id, payload: { debt: newDebt } });
+                        this.saveSettingsToDB();
+                    } else {
+                        const { error } = await this.supabase.from('tkd_students').update({ debt: newDebt }).eq('id', this.paymentStudent.id);
+                        if (error) {
+                            rollback();
+                            this.showToast('Error al actualizar deuda en Supabase');
+                            return;
+                        }
+                        const saved = await this.saveSettingsToDB();
+                        if (!saved) {
+                            rollback();
+                            return;
+                        }
+                    }
+                }
+
+                // Actualizar activeStudent si está abierto el perfil
+                if (this.activeStudent && this.activeStudent.id === this.paymentStudent.id) {
+                    this.activeStudent.debt = newDebt;
+                }
+
+                this.showPaymentModal = false;
+                // Cerrar también el perfil del alumno al confirmar cobro
+                this.closeProfileModal();
+                this.triggerHaptic('success');
+                if (newDebt > 0) {
+                    this.showToast('Pago parcial registrado. Resta: ' + this.formatMoney(newDebt));
+                } else {
+                    this.showToast('Cobro registrado. Cuota al día');
+                }
+            } catch (err) {
+                console.error('Error confirmando pago:', err);
+                this.addMonthlyRevenue(-amount);
+                this.paymentStudent.debt = previousDebt;
+                this.debtDetails = previousDebtDetails;
+                this.paymentHistory = previousPaymentHistory;
+                const index = this.students.findIndex(s => s.id === this.paymentStudent.id);
+                if (index !== -1) this.students[index] = { ...this.paymentStudent };
+                this.showToast('Error de red al registrar el cobro');
+            } finally {
+                this.savingPayment = false;
             }
         },
 
         async resetCaja() {
             const dateObj = new Date();
-            const currentMonthIdx = dateObj.getMonth();
-            const currentYear = dateObj.getFullYear();
-            const monthName = dateObj.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-            const currentMonthNameLower = dateObj.toLocaleDateString('es-AR', { month: 'long' }).toLowerCase();
-            let monthGroup = this.historyData.find(m => m.name.toLowerCase() === monthName.toLowerCase());
+            const { year: currentYear, month: currentMonthNum } = this.getArgentinaDateParts(dateObj);
+            const monthName = dateObj.toLocaleDateString('es-AR', { month: 'long', year: 'numeric', timeZone: 'America/Argentina/Buenos_Aires' });
+            const monthNameLower = monthName.toLowerCase();
+            let monthGroup = this.historyData.find(m => m.name.toLowerCase() === monthNameLower);
             
             if (!monthGroup) return;
             
@@ -1812,13 +1806,15 @@ function tkdApp() {
             monthGroup.revenue = 0;
             this.historyData = [...this.historyData];
 
-            // Limpiar transacciones del mes actual del historial de cobros
+            // Limpiar únicamente transacciones del mes y año actual del historial de cobros
             if (Array.isArray(this.paymentHistory)) {
                 this.paymentHistory = this.paymentHistory.filter(tx => {
                     if (!tx) return true;
-                    const txDate = tx.timestamp ? new Date(tx.timestamp) : null;
-                    if (txDate && txDate.getMonth() === currentMonthIdx && txDate.getFullYear() === currentYear) return false;
-                    if (tx.month && tx.month.toLowerCase().includes(currentMonthNameLower)) return false;
+                    if (tx.timestamp) {
+                        const txParts = this.getArgentinaDateParts(new Date(tx.timestamp));
+                        if (txParts.year === currentYear && txParts.month === currentMonthNum) return false;
+                    }
+                    if (tx.month && tx.month.toLowerCase() === monthNameLower) return false;
                     return true;
                 });
             }
@@ -1870,95 +1866,141 @@ function tkdApp() {
         },
 
         async saveStudent() {
+            if (this.savingStudent) return;
             if (!this.form.name) {
                 this.showToast("El nombre es obligatorio");
                 return;
             }
-            
-            this.form.debt = Number(this.form.debt);
-            this.form.tuition = Number(this.form.tuition);
-            this.form.exam_paid_amount = Number(this.form.exam_paid_amount || 0);
 
-            if (this.user) {
-                const dbPayload = {
-                    id: this.form.id,
-                    user_id: this.user.id,
-                    name: this.form.name,
-                    dob: this.form.dob || null,
-                    rank: this.form.rank,
-                    tuition: this.form.tuition,
-                    debt: this.form.debt,
-                    phone: this.form.phone,
-                    location: this.form.location,
-                    dni: this.form.dni || '',
-                    cuota_fija: this.form.cuota_fija || false,
-                    exam_paid: this.form.exam_paid || false,
-                    exam_paid_amount: this.form.exam_paid_amount,
-                    archived: this.form.archived || false
-                };
+            this.savingStudent = true;
+            try {
+                this.form.debt = Number(this.form.debt) || 0;
+                this.form.tuition = Number(this.form.tuition) || 0;
+                this.form.exam_paid_amount = Number(this.form.exam_paid_amount || 0);
 
-                if (!this.isOnline) {
-                    this.enqueueOfflineAction({ type: 'upsertStudent', payload: dbPayload });
-                } else {
-                    let { error } = await this.supabase.from('tkd_students').upsert(dbPayload);
-                    if (error) {
-                        const fallbackPayload = { ...dbPayload };
-                        delete fallbackPayload.exam_paid_amount;
-                        delete fallbackPayload.dni;
-                        delete fallbackPayload.cuota_fija;
-                        const retry = await this.supabase.from('tkd_students').upsert(fallbackPayload);
-                        error = retry.error;
+                // Si se cambió el cinturón manualmente en edición, resetear el pago de examen
+                const previousStudent = this.isEditing ? this.students.find(s => s.id === this.form.id) : null;
+                if (previousStudent && previousStudent.rank !== this.form.rank) {
+                    this.form.exam_paid = false;
+                    this.form.exam_paid_amount = 0;
+                }
+
+                if (this.user) {
+                    const dbPayload = {
+                        id: this.form.id,
+                        user_id: this.user.id,
+                        name: this.form.name,
+                        dob: this.form.dob || null,
+                        rank: this.form.rank,
+                        tuition: this.form.tuition,
+                        debt: this.form.debt,
+                        phone: this.form.phone,
+                        location: this.form.location,
+                        dni: this.form.dni || '',
+                        cuota_fija: this.form.cuota_fija || false,
+                        exam_paid: this.form.exam_paid || false,
+                        exam_paid_amount: this.form.exam_paid_amount,
+                        archived: this.form.archived || false
+                    };
+
+                    if (!this.isOnline) {
+                        this.enqueueOfflineAction({ type: 'upsertStudent', payload: dbPayload });
+                    } else {
+                        let { error } = await this.supabase.from('tkd_students').upsert(dbPayload);
+                        if (error) {
+                            const fallbackPayload = { ...dbPayload };
+                            delete fallbackPayload.exam_paid_amount;
+                            delete fallbackPayload.dni;
+                            delete fallbackPayload.cuota_fija;
+                            const retry = await this.supabase.from('tkd_students').upsert(fallbackPayload);
+                            error = retry.error;
+                        }
+                        if (error) {
+                            console.error('Error guardando alumno en BD:', error);
+                            this.showToast("Error guardando alumno en BD");
+                            return;
+                        }
                     }
-                    if (error) { this.showToast("Error guardando en BD"); return; }
                 }
-            }
 
-            // Sincronizar debtDetails con el valor de deuda guardado manualmente en el formulario
-            const inputDebt = Number(this.form.debt) || 0;
-            const currentCalcDebt = this.calcStudentDebt(this.form.id);
-            if (inputDebt !== currentCalcDebt) {
-                if (inputDebt === 0) {
-                    const entries = this.getStudentMonthlyDebts(this.form.id);
-                    entries.forEach(e => e.paid = true);
+                if (this.isEditing) {
+                    const index = this.students.findIndex(s => s.id === this.form.id);
+                    if (index !== -1) this.students[index] = { ...this.form };
                 } else {
-                    this.debtDetails[this.form.id] = [{
-                        month: 'legacy',
-                        label: 'Deuda anterior',
-                        amount: inputDebt,
-                        paid: false
-                    }];
+                    this.students.push({ ...this.form });
                 }
-                this.debtDetails = { ...this.debtDetails };
-            }
 
-            if (this.isEditing) {
-                const index = this.students.findIndex(s => s.id === this.form.id);
-                if (index !== -1) this.students[index] = { ...this.form };
-                this.showToast('Cambios guardados');
-            } else {
-                this.students.push({ ...this.form });
-                this.showToast('Alumno registrado');
+                // Sincronizar debtDetails mes a mes (YYYY-MM) sin usar 'legacy' / 'Deuda anterior'
+                const inputDebt = Number(this.form.debt) || 0;
+                const existingEntries = Array.isArray(this.debtDetails[this.form.id]) ? this.debtDetails[this.form.id] : [];
+                const paidEntries = existingEntries.filter(e => e && e.paid && /^\d{4}-\d{2}$/.test(e.month || ''));
+                const currentUnpaidSum = existingEntries
+                    .filter(e => e && !e.paid && /^\d{4}-\d{2}$/.test(e.month || '') && Number(e.amount || 0) > 0)
+                    .reduce((sum, e) => sum + Number(e.amount || 0), 0);
+
+                if (inputDebt === 0) {
+                    const allEntries = this.getStudentMonthlyDebts(this.form.id);
+                    allEntries.forEach(e => { e.paid = true; });
+                    this.debtDetails = { ...this.debtDetails };
+                } else if (!this.isEditing) {
+                    // Alumno nuevo: asignar deuda inicial al mes actual sin recargo de mora
+                    const { monthKey } = this.getArgentinaDateParts();
+                    this.debtDetails[this.form.id] = [{
+                        month: monthKey,
+                        label: this.getMonthLabel(monthKey),
+                        amount: inputDebt,
+                        paid: false,
+                        enrolledThisMonth: true
+                    }];
+                    this.debtDetails = { ...this.debtDetails };
+                } else if (inputDebt !== currentUnpaidSum) {
+                    // Edición manual de deuda: preservar meses pagados y reconstruir desglose mensual
+                    this.debtDetails[this.form.id] = paidEntries;
+                    this.debtDetails[this.form.id] = this.getStudentMonthlyDebts(this.form.id);
+                    this.debtDetails = { ...this.debtDetails };
+                }
+
+                this.showToast(this.isEditing ? 'Cambios guardados' : 'Alumno registrado');
+                await this.saveSettingsToDB();
+                this.triggerHaptic('success');
+                this.closeEditModal();
+            } catch (err) {
+                console.error('Error en saveStudent:', err);
+                this.showToast('Error de red al guardar alumno');
+            } finally {
+                this.savingStudent = false;
             }
-            
-            this.saveSettingsToDB();
-            this.triggerHaptic('success');
-            this.closeEditModal();
         },
 
         async deleteStudentConfirmed() {
-            if(this.activeStudent) {
+            if (!this.activeStudent) return;
+            const targetId = this.activeStudent.id;
+            try {
                 if (this.user) {
                     if (!this.isOnline) {
-                        this.enqueueOfflineAction({ type: 'deleteStudent', id: this.activeStudent.id });
+                        this.enqueueOfflineAction({ type: 'deleteStudent', id: targetId });
                     } else {
-                        await this.supabase.from('tkd_students').delete().eq('id', this.activeStudent.id);
+                        const { error } = await this.supabase.from('tkd_students').delete().eq('id', targetId);
+                        if (error) {
+                            console.error('Error eliminando alumno en Supabase:', error);
+                            this.showToast('Error al eliminar el alumno en Supabase');
+                            return;
+                        }
                     }
                 }
-                this.students = this.students.filter(s => s.id !== this.activeStudent.id);
-                this.updateLocalCache();
+                this.students = this.students.filter(s => s.id !== targetId);
+                // Limpiar clave huérfana de debtDetails (preservando historial de pagos y clases pasadas)
+                if (this.debtDetails && Object.prototype.hasOwnProperty.call(this.debtDetails, targetId)) {
+                    delete this.debtDetails[targetId];
+                    this.debtDetails = { ...this.debtDetails };
+                }
+                await this.saveSettingsToDB();
                 this.triggerHaptic('heavy');
                 this.closeProfileModal();
                 this.showToast('Alumno eliminado con éxito');
+            } catch (err) {
+                console.error('Error de red al eliminar alumno:', err);
+                this.showToast('Error de red al eliminar alumno');
             }
         },
 
@@ -1999,11 +2041,38 @@ function tkdApp() {
             this.showToast(newArchived ? 'Alumno archivado con éxito' : 'Alumno desarchivado con éxito');
         },
 
-        // --- ASISTENCIA INTELIGENTE ---
+        // --- ASISTENCIA INTELIGENTE Y FECHAS ARGENTINA (UTC-3) ---
+        getArgentinaDateParts(dateObj = new Date()) {
+            const safeDate = (dateObj instanceof Date && !Number.isNaN(dateObj.getTime())) ? dateObj : new Date();
+            const formatter = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'America/Argentina/Buenos_Aires',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+                hour: '2-digit',
+                hour12: false
+            });
+            const parts = formatter.formatToParts(safeDate);
+            const map = {};
+            for (const p of parts) map[p.type] = p.value;
+            const year = Number(map.year);
+            const month = Number(map.month);
+            const day = Number(map.day);
+            const hour = Number(map.hour) % 24;
+            const monthStr = String(month).padStart(2, '0');
+            const dayStr = String(day).padStart(2, '0');
+            return {
+                year,
+                month,
+                day,
+                hour,
+                isoDate: `${year}-${monthStr}-${dayStr}`,
+                monthKey: `${year}-${monthStr}`
+            };
+        },
+
         getLocalISODate() {
-            const dateObj = new Date();
-            const tzOffset = dateObj.getTimezoneOffset() * 60000;
-            return (new Date(dateObj - tzOffset)).toISOString().split('T')[0];
+            return this.getArgentinaDateParts().isoDate;
         },
 
         hasAttendanceToday() {
@@ -2014,6 +2083,9 @@ function tkdApp() {
         },
 
         async clearTodayAttendance() {
+            if (!confirm('¿Estás seguro de que querés eliminar toda la asistencia registrada hoy?')) {
+                return;
+            }
             const localISOTime = this.getLocalISODate();
             this.historyData = this.historyData.map(month => ({
                 ...month,
@@ -2075,74 +2147,82 @@ function tkdApp() {
         },
 
         async saveAttendance() {
-            if (this.attendanceBuffer.length === 0) return;
+            if (this.savingAttendance || this.attendanceBuffer.length === 0) return;
 
-            const dateObj = new Date();
-            const localISOTime = this.getLocalISODate();
-            
-            const monthName = dateObj.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-            const displayDate = dateObj.toLocaleDateString('es-AR', { day: '2-digit', month: 'short' });
-            const dayOfWeek = dateObj.toLocaleDateString('es-AR', { weekday: 'long' }); 
-            
-            const selectedStudents = this.students.filter(s => this.attendanceBuffer.includes(s.id));
-            const names = selectedStudents.map(s => s.name);
-            const ids = selectedStudents.map(s => s.id);
+            this.savingAttendance = true;
+            try {
+                const dateObj = new Date();
+                const localISOTime = this.getLocalISODate();
+                const arOpts = { timeZone: 'America/Argentina/Buenos_Aires' };
+                const monthName = dateObj.toLocaleDateString('es-AR', { ...arOpts, month: 'long', year: 'numeric' });
+                const displayDate = dateObj.toLocaleDateString('es-AR', { ...arOpts, day: '2-digit', month: 'short' });
+                const dayOfWeek = dateObj.toLocaleDateString('es-AR', { ...arOpts, weekday: 'long' }); 
+                
+                const selectedStudents = this.students.filter(s => this.attendanceBuffer.includes(s.id));
+                const names = selectedStudents.map(s => s.name);
+                const ids = selectedStudents.map(s => s.id);
 
-            let monthGroup = this.historyData.find(m => m.name.toLowerCase() === monthName.toLowerCase());
-            if (!monthGroup) {
-                monthGroup = { id: this.createId(), name: monthName, open: true, classes: [] };
-                this.historyData.unshift(monthGroup);
+                let monthGroup = this.historyData.find(m => m.name.toLowerCase() === monthName.toLowerCase());
+                if (!monthGroup) {
+                    monthGroup = { id: this.createId(), name: monthName, open: true, classes: [] };
+                    this.historyData.unshift(monthGroup);
+                }
+                monthGroup.open = true;
+                monthGroup.classes = this.mergeDuplicateClasses(monthGroup.classes);
+                
+                let todaysClass = monthGroup.classes.find(c => c.id === localISOTime || c.date === displayDate);
+                if (todaysClass) {
+                    todaysClass.id = localISOTime;
+                    todaysClass.open = true;
+                    names.forEach(n => {
+                        if (!todaysClass.attendees.includes(n)) todaysClass.attendees.push(n);
+                    });
+                    if (!Array.isArray(todaysClass.attendeeIds)) todaysClass.attendeeIds = [];
+                    ids.forEach(id => {
+                        if (!todaysClass.attendeeIds.includes(id)) todaysClass.attendeeIds.push(id);
+                    });
+                } else {
+                    monthGroup.classes.unshift({
+                        id: localISOTime,
+                        date: displayDate,
+                        dayOfWeek: dayOfWeek,
+                        open: true,
+                        attendees: names,
+                        attendeeIds: ids
+                    });
+                }
+                monthGroup.classes = this.mergeDuplicateClasses(monthGroup.classes);
+                
+                // Forzar reactividad profunda en Alpine.js
+                this.historyData = JSON.parse(JSON.stringify(this.historyData));
+                const saved = await this.saveSettingsToDB();
+                if (!saved) return;
+                this.attendanceBuffer = [];
+                this.showToast('Asistencia guardada con éxito');
+                this.view = 'history';
+            } finally {
+                this.savingAttendance = false;
             }
-            monthGroup.open = true;
-            monthGroup.classes = this.mergeDuplicateClasses(monthGroup.classes);
-            
-            let todaysClass = monthGroup.classes.find(c => c.id === localISOTime || c.date === displayDate);
-            if (todaysClass) {
-                todaysClass.id = localISOTime;
-                todaysClass.open = true;
-                names.forEach(n => {
-                    if (!todaysClass.attendees.includes(n)) todaysClass.attendees.push(n);
-                });
-                if (!Array.isArray(todaysClass.attendeeIds)) todaysClass.attendeeIds = [];
-                ids.forEach(id => {
-                    if (!todaysClass.attendeeIds.includes(id)) todaysClass.attendeeIds.push(id);
-                });
-            } else {
-                monthGroup.classes.unshift({
-                    id: localISOTime,
-                    date: displayDate,
-                    dayOfWeek: dayOfWeek,
-                    open: true,
-                    attendees: names,
-                    attendeeIds: ids
-                });
-            }
-            monthGroup.classes = this.mergeDuplicateClasses(monthGroup.classes);
-            
-            // Forzar reactividad profunda en Alpine.js
-            this.historyData = JSON.parse(JSON.stringify(this.historyData));
-            const saved = await this.saveSettingsToDB();
-            if (!saved) return;
-            this.attendanceBuffer = [];
-            this.showToast('Asistencia guardada con éxito');
-            this.view = 'history';
         },
 
         // --- PAGOS DE EXAMEN (CUSTOM UI MODAL) ---
         get examList() {
-            return this.students.map(student => ({
-                id: student.id,
-                name: student.name,
-                current: student.rank,
-                next: this.getNextRank(student.rank),
-                exam_paid: !!student.exam_paid
-            }));
+            return this.students
+                .filter(student => !student.archived)
+                .map(student => ({
+                    id: student.id,
+                    name: student.name,
+                    current: student.rank,
+                    next: this.getNextRank(student.rank),
+                    exam_paid: !!student.exam_paid
+                }));
         },
 
         async promotePaidStudents() {
-            const paidStudents = this.students.filter(s => s.exam_paid);
+            if (this.promotingStudents) return;
+            const paidStudents = this.students.filter(s => !s.archived && s.exam_paid);
             if (paidStudents.length === 0) {
-                this.showToast('No hay ningún alumno con examen pagado para promocionar');
+                this.showToast('No hay ningún alumno activo con examen pagado para promocionar');
                 return;
             }
 
@@ -2150,32 +2230,60 @@ function tkdApp() {
                 return;
             }
 
-            let promotedCount = 0;
-            for (let s of paidStudents) {
-                const nextRank = this.getNextRank(s.rank);
-                if (nextRank && nextRank !== 'Dan (Máximo)') {
-                    s.rank = nextRank;
-                }
-                s.exam_paid = false;
-                s.exam_paid_amount = 0;
+            this.promotingStudents = true;
+            try {
+                let promotedCount = 0;
+                let failedCount = 0;
+                for (let s of paidStudents) {
+                    const prevRank = s.rank;
+                    const prevPaid = s.exam_paid;
+                    const prevPaidAmount = s.exam_paid_amount;
 
-                // Actualizar en Supabase / Offline
-                const payload = { rank: s.rank, exam_paid: false, exam_paid_amount: 0 };
-                if (this.user) {
-                    if (!this.isOnline) {
-                        this.enqueueOfflineAction({ type: 'updateStudent', id: s.id, payload: payload });
+                    const nextRank = this.getNextRank(s.rank);
+                    if (nextRank && nextRank !== 'Dan (Máximo)') {
+                        s.rank = nextRank;
+                    }
+                    s.exam_paid = false;
+                    s.exam_paid_amount = 0;
+
+                    // Actualizar en Supabase / Offline
+                    const payload = { rank: s.rank, exam_paid: false, exam_paid_amount: 0 };
+                    if (this.user) {
+                        if (!this.isOnline) {
+                            this.enqueueOfflineAction({ type: 'updateStudent', id: s.id, payload: payload });
+                            promotedCount++;
+                        } else {
+                            const { error } = await this.supabase.from('tkd_students').update(payload).eq('id', s.id);
+                            if (error) {
+                                console.error('Error promocionando alumno:', s.id, error);
+                                s.rank = prevRank;
+                                s.exam_paid = prevPaid;
+                                s.exam_paid_amount = prevPaidAmount;
+                                failedCount++;
+                            } else {
+                                promotedCount++;
+                            }
+                        }
                     } else {
-                        await this.supabase.from('tkd_students').update(payload).eq('id', s.id);
+                        promotedCount++;
                     }
                 }
-                promotedCount++;
-            }
 
-            // Guardar settings y cache
-            await this.saveSettingsToDB();
-            this.students = [...this.students];
-            this.triggerHaptic('success');
-            this.showToast('Promoción completada: ' + promotedCount + ' alumnos pasaron al siguiente cinturón');
+                // Guardar settings y cache
+                await this.saveSettingsToDB();
+                this.students = [...this.students];
+                this.triggerHaptic('success');
+                if (failedCount > 0) {
+                    this.showToast(`Promoción parcial: ${promotedCount} actualizados, ${failedCount} con error en BD`);
+                } else {
+                    this.showToast('Promoción completada: ' + promotedCount + ' alumnos pasaron al siguiente cinturón');
+                }
+            } catch (err) {
+                console.error('Error de red en promotePaidStudents:', err);
+                this.showToast('Error de red durante la promoción de cinturones');
+            } finally {
+                this.promotingStudents = false;
+            }
         },
 
         openExamPayment(student) {
@@ -2187,78 +2295,93 @@ function tkdApp() {
         },
 
         async confirmExamPayment() {
-            if (!this.examPaymentStudent) return;
+            if (this.savingExam || !this.examPaymentStudent) return;
             const amount = Number(this.examPaymentAmount) || 0;
             if (amount <= 0) {
                 this.showToast('Ingresá un monto válido');
                 return;
             }
+
+            this.savingExam = true;
             const previousPaid = !!this.examPaymentStudent.exam_paid;
             const previousPaidAmount = Number(this.examPaymentStudent.exam_paid_amount || 0);
-            
-            this.addMonthlyRevenue(amount);
-            this.examPaymentStudent.exam_paid = true;
-            this.examPaymentStudent.exam_paid_amount = amount;
+            const previousPaymentHistory = JSON.parse(JSON.stringify(this.paymentHistory || []));
 
-            // Registrar transacción de examen en el historial de cobros
-            const dateObj = new Date();
-            const displayDate = dateObj.toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
-            const dayOfWeek = dateObj.toLocaleDateString('es-AR', { weekday: 'long' });
-            const monthName = dateObj.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-
-            const tx = {
-                id: this.createId(),
-                studentId: this.examPaymentStudent.id,
-                studentName: this.examPaymentStudent.name,
-                amount: amount,
-                type: 'Derecho a Examen',
-                rank: this.getNextRank(this.examPaymentStudent.rank),
-                method: this.paymentMethod || 'efectivo',
-                date: displayDate,
-                dayOfWeek: dayOfWeek.charAt(0).toUpperCase() + dayOfWeek.slice(1),
-                month: monthName.charAt(0).toUpperCase() + monthName.slice(1),
-                timestamp: Date.now()
+            const rollback = () => {
+                this.addMonthlyRevenue(-amount);
+                this.examPaymentStudent.exam_paid = previousPaid;
+                this.examPaymentStudent.exam_paid_amount = previousPaidAmount;
+                this.paymentHistory = previousPaymentHistory;
             };
-            if (!Array.isArray(this.paymentHistory)) this.paymentHistory = [];
-            this.paymentHistory.unshift(tx);
-            
-            if (this.user) {
-                if (!this.isOnline) {
-                    this.enqueueOfflineAction({ type: 'updateStudent', id: this.examPaymentStudent.id, payload: { exam_paid: true, exam_paid_amount: amount } });
-                    this.saveSettingsToDB();
-                } else {
-                    let { error } = await this.supabase
-                        .from('tkd_students')
-                        .update({ exam_paid: true, exam_paid_amount: amount })
-                        .eq('id', this.examPaymentStudent.id);
-                    if (error && String(error.message || '').toLowerCase().includes('exam_paid_amount')) {
-                        const retry = await this.supabase
+
+            try {
+                this.addMonthlyRevenue(amount);
+                this.examPaymentStudent.exam_paid = true;
+                this.examPaymentStudent.exam_paid_amount = amount;
+
+                // Registrar transacción de examen en el historial de cobros (zona horaria Argentina)
+                const dateObj = new Date();
+                const arOpts = { timeZone: 'America/Argentina/Buenos_Aires' };
+                const displayDate = dateObj.toLocaleDateString('es-AR', { ...arOpts, day: '2-digit', month: 'short', year: 'numeric' });
+                const dayOfWeek = dateObj.toLocaleDateString('es-AR', { ...arOpts, weekday: 'long' });
+                const monthName = dateObj.toLocaleDateString('es-AR', { ...arOpts, month: 'long', year: 'numeric' });
+
+                const tx = {
+                    id: this.createId(),
+                    studentId: this.examPaymentStudent.id,
+                    studentName: this.examPaymentStudent.name,
+                    amount: amount,
+                    type: 'Derecho a Examen',
+                    rank: this.getNextRank(this.examPaymentStudent.rank),
+                    method: this.paymentMethod || 'efectivo',
+                    date: displayDate,
+                    dayOfWeek: dayOfWeek.charAt(0).toUpperCase() + dayOfWeek.slice(1),
+                    month: monthName.charAt(0).toUpperCase() + monthName.slice(1),
+                    timestamp: Date.now()
+                };
+                if (!Array.isArray(this.paymentHistory)) this.paymentHistory = [];
+                this.paymentHistory.unshift(tx);
+                
+                if (this.user) {
+                    if (!this.isOnline) {
+                        this.enqueueOfflineAction({ type: 'updateStudent', id: this.examPaymentStudent.id, payload: { exam_paid: true, exam_paid_amount: amount } });
+                        this.saveSettingsToDB();
+                    } else {
+                        let { error } = await this.supabase
                             .from('tkd_students')
-                            .update({ exam_paid: true })
+                            .update({ exam_paid: true, exam_paid_amount: amount })
                             .eq('id', this.examPaymentStudent.id);
-                        error = retry.error;
-                    }
-                    if (error) {
-                        this.addMonthlyRevenue(-amount);
-                        this.examPaymentStudent.exam_paid = previousPaid;
-                        this.examPaymentStudent.exam_paid_amount = previousPaidAmount;
-                        this.showToast('Error al registrar pago de examen');
-                        return;
-                    }
-                    const saved = await this.saveSettingsToDB();
-                    if (!saved) {
-                        this.addMonthlyRevenue(-amount);
-                        this.examPaymentStudent.exam_paid = previousPaid;
-                        this.examPaymentStudent.exam_paid_amount = previousPaidAmount;
-                        return;
+                        if (error && String(error.message || '').toLowerCase().includes('exam_paid_amount')) {
+                            const retry = await this.supabase
+                                .from('tkd_students')
+                                .update({ exam_paid: true })
+                                .eq('id', this.examPaymentStudent.id);
+                            error = retry.error;
+                        }
+                        if (error) {
+                            rollback();
+                            this.showToast('Error al registrar pago de examen');
+                            return;
+                        }
+                        const saved = await this.saveSettingsToDB();
+                        if (!saved) {
+                            rollback();
+                            return;
+                        }
                     }
                 }
-            }
 
-            this.students = [...this.students];
-            this.showExamModal = false;
-            this.triggerHaptic('success');
-            this.showToast('Pago de examen registrado exitosamente');
+                this.students = [...this.students];
+                this.showExamModal = false;
+                this.triggerHaptic('success');
+                this.showToast('Pago de examen registrado exitosamente');
+            } catch (err) {
+                console.error('Error en confirmExamPayment:', err);
+                rollback();
+                this.showToast('Error de red al registrar pago de examen');
+            } finally {
+                this.savingExam = false;
+            }
         },
 
         async cancelExamPay(student) {
@@ -2365,7 +2488,19 @@ function tkdApp() {
         },
 
         calculateAge(dob) {
-            if(!dob) return '-';
+            if (!dob) return '-';
+            const match = String(dob).match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (match) {
+                const birthYear = Number(match[1]);
+                const birthMonth = Number(match[2]);
+                const birthDay = Number(match[3]);
+                const { year, month, day } = this.getArgentinaDateParts();
+                let age = year - birthYear;
+                if (month < birthMonth || (month === birthMonth && day < birthDay)) {
+                    age--;
+                }
+                return age >= 0 ? age : 0;
+            }
             const diff = Date.now() - new Date(dob).getTime();
             return Math.floor(diff / (1000 * 60 * 60 * 24 * 365.25));
         },

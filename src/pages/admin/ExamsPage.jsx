@@ -1,7 +1,17 @@
-﻿import { useEffect, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { useEffect, useState } from 'react'
+import { motion } from 'framer-motion'
 import { supabase } from '../../lib/supabase'
 import { useAppStore } from '../../store/useAppStore'
+import {
+  listContainerVariants,
+  listItemVariants,
+  listItemTransition,
+  btnMotionProps,
+  cardMotionProps,
+  gridContainerVariants,
+  gridItemVariants,
+  gridItemTransition,
+} from '../../utils/fluentMotion'
 
 export default function ExamsPage() {
   const [students, setStudents] = useState([])
@@ -49,13 +59,24 @@ export default function ExamsPage() {
 
   return (
     <div className="p-4 md:p-6 max-w-3xl mx-auto">
-      <div className="mb-6">
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.1, 0.9, 0.2, 1] }}
+        className="mb-6"
+      >
         <h2 className="text-2xl font-extrabold text-slate-900">Examen / Grading</h2>
         <p className="text-slate-500 text-sm">Gestión de exámenes de grado</p>
-      </div>
+      </motion.div>
 
-      {/* Setup card */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 mb-5">
+      {/* Setup card — spring elevation */}
+      <motion.div
+        {...cardMotionProps}
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.1, 0.9, 0.2, 1] }}
+        className="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 mb-5 card-item"
+      >
         <h3 className="font-bold text-slate-800 mb-4">Configurar próximo examen</h3>
         <div className="grid grid-cols-2 gap-4 mb-4">
           <div>
@@ -71,44 +92,62 @@ export default function ExamsPage() {
             />
           </div>
         </div>
-        <button onClick={setExamForAll} disabled={saving}
-          className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold rounded-xl shadow-lg shadow-indigo-200 transition"
+        <motion.button
+          onClick={setExamForAll}
+          disabled={saving}
+          {...btnMotionProps}
+          className="w-full py-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold rounded-xl shadow-lg shadow-indigo-200 transition-colors"
         >
           {saving ? <i className="fa-solid fa-spinner fa-spin" /> : 'Cargar examen a todos los alumnos'}
-        </button>
-      </div>
+        </motion.button>
+      </motion.div>
 
-      {/* Summary */}
+      {/* Summary — grid stagger */}
       {withExam.length > 0 && (
-        <div className="flex gap-3 mb-4">
-          <div className="flex-1 bg-indigo-50 rounded-xl p-3 text-center">
-            <p className="text-2xl font-extrabold text-indigo-700">{withExam.length}</p>
-            <p className="text-xs font-bold text-indigo-500">Con examen</p>
-          </div>
-          <div className="flex-1 bg-emerald-50 rounded-xl p-3 text-center">
-            <p className="text-2xl font-extrabold text-emerald-700">{paidCount}</p>
-            <p className="text-xs font-bold text-emerald-500">Pagaron</p>
-          </div>
-          <div className="flex-1 bg-amber-50 rounded-xl p-3 text-center">
-            <p className="text-2xl font-extrabold text-amber-700">{withExam.length - paidCount}</p>
-            <p className="text-xs font-bold text-amber-500">Pendientes</p>
-          </div>
-        </div>
+        <motion.div
+          className="grid grid-cols-3 gap-3 mb-4"
+          variants={gridContainerVariants}
+          initial="initial"
+          animate="animate"
+        >
+          {[
+            { bg: 'bg-indigo-50', val: withExam.length, label: 'Con examen', textColor: 'text-indigo-700', subColor: 'text-indigo-500' },
+            { bg: 'bg-emerald-50', val: paidCount, label: 'Pagaron', textColor: 'text-emerald-700', subColor: 'text-emerald-500' },
+            { bg: 'bg-amber-50', val: withExam.length - paidCount, label: 'Pendientes', textColor: 'text-amber-700', subColor: 'text-amber-500' },
+          ].map(({ bg, val, label, textColor, subColor }) => (
+            <motion.div key={label} variants={gridItemVariants} transition={gridItemTransition}
+              className={`${bg} rounded-xl p-3 text-center`}>
+              <p className={`text-2xl font-extrabold ${textColor}`}>{val}</p>
+              <p className={`text-xs font-bold ${subColor}`}>{label}</p>
+            </motion.div>
+          ))}
+        </motion.div>
       )}
 
-      {/* Student list */}
-      <div className="space-y-2">
-        {students.map((st, i) => (
-          <motion.div key={st.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i*0.03 }}
-            className="bg-white rounded-2xl border border-slate-100 p-4 flex items-center gap-3 shadow-sm"
+      {/* Student list — stagger */}
+      <motion.div
+        className="space-y-2"
+        variants={listContainerVariants}
+        initial="initial"
+        animate="animate"
+      >
+        {students.map((st) => (
+          <motion.div
+            key={st.id}
+            variants={listItemVariants}
+            transition={listItemTransition}
+            layout
+            className="bg-white rounded-2xl border border-slate-100 p-4 flex items-center gap-3 shadow-sm card-item"
           >
             <div className="flex-1 min-w-0">
               <p className="font-bold text-slate-900 text-sm">{st.name}</p>
               <p className="text-xs text-slate-500">{st.rank} · {st.exam_date ? new Date(st.exam_date+'T12:00:00').toLocaleDateString('es-AR') : 'Sin examen'}</p>
             </div>
             {st.exam_date && (
-              <button onClick={() => toggleExamPaid(st)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+              <motion.button
+                onClick={() => toggleExamPaid(st)}
+                {...btnMotionProps}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                   st.exam_paid
                     ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
                     : 'bg-amber-100 text-amber-700 hover:bg-amber-200'
@@ -116,12 +155,11 @@ export default function ExamsPage() {
               >
                 <i className={`fa-solid ${st.exam_paid ? 'fa-check' : 'fa-clock'}`} />
                 {st.exam_paid ? 'Pagó' : 'Pendiente'}
-              </button>
+              </motion.button>
             )}
           </motion.div>
         ))}
-      </div>
+      </motion.div>
     </div>
   )
 }
-

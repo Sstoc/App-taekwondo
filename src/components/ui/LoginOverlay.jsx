@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { useAppStore } from '../../store/useAppStore'
+import { btnMotionProps, drillInVariants, drillInTransition } from '../../utils/fluentMotion'
 
 export default function LoginOverlay() {
   const [email, setEmail] = useState('')
@@ -50,7 +51,7 @@ export default function LoginOverlay() {
       }
     } catch (err) {
       const msgs = {
-        'Invalid login credentials': 'Email o contrasena incorrectos.',
+        'Invalid login credentials': 'Email o contraseña incorrectos.',
         'Email not confirmed': 'Confirma tu email antes de entrar.',
         'User already registered': 'Ya existe una cuenta con ese email.',
       }
@@ -76,17 +77,20 @@ export default function LoginOverlay() {
   }
 
   return (
-    /* Overlay identico al original: bg-slate-950/80 backdrop-blur-md */
+    /* Overlay — backdrop-blur intacto */
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4"
          style={{ background: 'rgba(2,6,23,0.80)', backdropFilter: 'blur(8px)' }}>
 
+      {/* Drill-In con física de resortes WinUI 3 */}
       <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden modal-enter"
+        variants={drillInVariants}
+        initial="initial"
+        animate="animate"
+        exit="exit"
+        transition={drillInTransition}
+        className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden"
       >
-        {/* Header: bg-slate-900 identico al original */}
+        {/* Header */}
         <div className="p-8 bg-slate-900 text-white text-center">
           <img
             src="/logo chang moo kwan.jpeg"
@@ -101,7 +105,7 @@ export default function LoginOverlay() {
           <p className="text-sm text-slate-300 mt-1">CHANG MOO KWAN</p>
         </div>
 
-        {/* Body: identico al original */}
+        {/* Body */}
         <div className="p-8 space-y-5">
           <div>
             <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 block ml-1">Email</label>
@@ -123,28 +127,45 @@ export default function LoginOverlay() {
                 onKeyDown={e => e.key === 'Enter' && handleLogin()}
                 className="w-full p-4 pr-24 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none font-medium text-slate-700"
               />
-              <button type="button" onClick={() => setShowPass(!showPass)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-600 bg-slate-200 hover:bg-slate-300 px-3 py-1.5 rounded-lg transition">
+              <motion.button
+                type="button"
+                onClick={() => setShowPass(!showPass)}
+                {...btnMotionProps}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-600 bg-slate-200 hover:bg-slate-300 px-3 py-1.5 rounded-lg transition-colors"
+              >
                 {showPass ? 'Ocultar' : 'Ver'}
-              </button>
+              </motion.button>
             </div>
           </div>
 
           {error && (
-            <p className="text-sm font-bold text-red-500 text-center bg-red-50 border border-red-200 py-3 px-2 rounded-xl">
+            <motion.p
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.18, ease: [0.1, 0.9, 0.2, 1] }}
+              className="text-sm font-bold text-red-500 text-center bg-red-50 border border-red-200 py-3 px-2 rounded-xl"
+            >
               {error}
-            </p>
+            </motion.p>
           )}
 
           <div className="grid grid-cols-2 gap-3 pt-2">
-            <button onClick={handleLogin} disabled={loading}
-              className="py-4 rounded-xl bg-slate-900 text-white font-bold disabled:opacity-50 hover:bg-slate-800 transition">
+            <motion.button
+              onClick={handleLogin}
+              disabled={loading}
+              {...btnMotionProps}
+              className="py-4 rounded-xl bg-slate-900 text-white font-bold disabled:opacity-50 hover:bg-slate-800 transition-colors"
+            >
               {loading ? <i className="fa-solid fa-spinner fa-spin" /> : 'Entrar'}
-            </button>
-            <button onClick={handleRegister} disabled={loading}
-              className="py-4 rounded-xl bg-indigo-600 text-white font-bold disabled:opacity-50 hover:bg-indigo-700 transition">
+            </motion.button>
+            <motion.button
+              onClick={handleRegister}
+              disabled={loading}
+              {...btnMotionProps}
+              className="py-4 rounded-xl bg-indigo-600 text-white font-bold disabled:opacity-50 hover:bg-indigo-700 transition-colors"
+            >
               Crear cuenta
-            </button>
+            </motion.button>
           </div>
         </div>
       </motion.div>

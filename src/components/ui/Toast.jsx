@@ -1,28 +1,44 @@
-﻿import { useAppStore } from '../../store/useAppStore'
+import { useAppStore } from '../../store/useAppStore'
 import { motion, AnimatePresence } from 'framer-motion'
+
+const colors = {
+  success: 'bg-emerald-500',
+  error:   'bg-red-500',
+  warning: 'bg-amber-500',
+  info:    'bg-indigo-500',
+}
+
+const icons = {
+  success: '✓',
+  error:   '✕',
+  warning: '⚠',
+}
 
 export default function Toast() {
   const { toast } = useAppStore()
-  const colors = {
-    success: 'bg-emerald-500',
-    error: 'bg-red-500',
-    warning: 'bg-amber-500',
-    info: 'bg-indigo-500',
-  }
 
   return (
     <AnimatePresence>
       {toast && (
         <motion.div
-          initial={{ opacity: 0, y: 60, scale: 0.9 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 60, scale: 0.9 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+          /* Fluent: entra desde abajo con spring, sale con aceleración */
+          initial={{ opacity: 0, y: 48, scale: 0.92 }}
+          animate={{ opacity: 1, y: 0,  scale: 1 }}
+          exit={{
+            opacity: 0,
+            y: 32,
+            scale: 0.94,
+            transition: { duration: 0.167, ease: [0.7, 0, 1, 0.5] }, // fluent-accelerate
+          }}
+          transition={{
+            type: 'spring',
+            stiffness: 420,
+            damping: 32,
+            mass: 0.8,
+          }}
           className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-[9999] px-6 py-3 rounded-2xl text-white font-semibold text-sm shadow-2xl flex items-center gap-2 ${colors[toast.type] || colors.info}`}
         >
-          {toast.type === 'success' && <span>✓</span>}
-          {toast.type === 'error' && <span>✕</span>}
-          {toast.type === 'warning' && <span>⚠</span>}
+          {icons[toast.type] && <span>{icons[toast.type]}</span>}
           {toast.msg}
         </motion.div>
       )}

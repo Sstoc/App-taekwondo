@@ -1,12 +1,12 @@
-﻿import { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { supabase } from '../../lib/supabase'
-
-const card = (idx) => ({
-  initial: { opacity: 0, y: 20 },
-  animate: { opacity: 1, y: 0 },
-  transition: { delay: idx * 0.07, duration: 0.35 }
-})
+import {
+  gridContainerVariants,
+  gridItemVariants,
+  gridItemTransition,
+  cardMotionProps,
+} from '../../utils/fluentMotion'
 
 export default function DashboardPage() {
   const [stats, setStats] = useState({
@@ -62,20 +62,37 @@ export default function DashboardPage() {
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
-      <div className="mb-6">
+      {/* Header con Fluent entrance propio */}
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.22, ease: [0.1, 0.9, 0.2, 1] }}
+        className="mb-6"
+      >
         <h2 className="text-2xl font-extrabold text-slate-900">Panel General</h2>
         <p className="text-slate-500 text-sm mt-1 capitalize">{monthLabel}</p>
-      </div>
+      </motion.div>
 
       {loading ? (
         <div className="flex items-center justify-center h-48">
           <i className="fa-solid fa-spinner fa-spin text-indigo-500 text-3xl" />
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
-          {CARDS.map((c, i) => (
-            <motion.div key={c.label} {...card(i)}
-              className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 hover:shadow-md transition-shadow"
+        /* Contenedor con stagger — los 6 cards entran en cascada */
+        <motion.div
+          className="grid grid-cols-2 lg:grid-cols-3 gap-4"
+          variants={gridContainerVariants}
+          initial="initial"
+          animate="animate"
+        >
+          {CARDS.map((c) => (
+            <motion.div
+              key={c.label}
+              variants={gridItemVariants}
+              transition={gridItemTransition}
+              /* Spring elevation al hover — solo transform+opacity = GPU */
+              {...cardMotionProps}
+              className="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 cursor-default card-item"
             >
               <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${c.color} flex items-center justify-center mb-3 shadow-lg`}>
                 <i className={`fa-solid ${c.icon} text-white text-sm`} />
@@ -85,9 +102,8 @@ export default function DashboardPage() {
               <p className="text-xs text-slate-400 mt-0.5">{c.sub}</p>
             </motion.div>
           ))}
-        </div>
+        </motion.div>
       )}
     </div>
   )
 }
-

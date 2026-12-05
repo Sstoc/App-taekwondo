@@ -1,10 +1,32 @@
-﻿@import "tailwindcss";
+@import "tailwindcss";
 
 @theme {
   --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+
+  /* ── FLUENT MOTION EASING (WinUI 3 oficial) ── */
+  --ease-fluent-decelerate: cubic-bezier(0.1, 0.9, 0.2, 1);   /* Entradas / hover */
+  --ease-fluent-accelerate: cubic-bezier(0.7, 0, 1, 0.5);     /* Salidas */
+  --ease-fluent-standard:   cubic-bezier(0.8, 0, 0.2, 1);     /* A → B */
+
+  /* ── FLUENT DURATIONS ── */
+  --duration-fluent-fast:   167ms;
+  --duration-fluent-normal: 250ms;
+  --duration-fluent-slow:   333ms;
 }
 
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* ─────────────────────────────────────────
+   RESET & PWA NATIVA
+   ───────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Sin user-select en elementos de UI (no en inputs/textareas) */
+button, nav, [role="button"], [data-no-select] {
+  user-select: none;
+  -webkit-user-select: none;
+}
 
 html, body, #root { height: 100%; margin: 0; padding: 0; }
 
@@ -13,11 +35,13 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow: hidden;
+  /* Sin rebote de scroll nativo — PWA behavior */
+  overscroll-behavior: none;
   background: linear-gradient(135deg, #e8eeff 0%, #f3eeff 25%, #eef3ff 50%, #f5eeff 75%, #e8f0ff 100%);
   min-height: 100dvh;
 }
 
-/* GLASS MORPHISM */
+/* GLASS MORPHISM — solo para navbars fijas, headers y fondos de modales */
 .glass {
   background: rgba(255, 255, 255, 0.62);
   backdrop-filter: blur(20px) saturate(160%);
@@ -42,24 +66,28 @@ body {
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.30);
 }
 
+/* Tarjetas dinámicas: sin backdrop-blur (rendimiento 120Hz)
+   Usan gradientes + borde semitransparente */
 .card-item {
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.05);
+  background: rgba(255, 255, 255, 0.90);
+  border: 1px solid rgba(255, 255, 255, 0.70);
+  box-shadow: 0 2px 12px rgba(99, 102, 241, 0.06);
+  /* Compositor hint para animaciones GPU */
+  will-change: transform;
 }
 
-/* ANIMATIONS */
+/* ANIMATIONS — se mantienen para compatibilidad con clases legacy */
 @keyframes fadeSlideUp {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.page-enter { animation: fadeSlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.page-enter { animation: fadeSlideUp 0.22s var(--ease-fluent-decelerate) both; }
 
 @keyframes modalPop {
   from { opacity: 0; transform: scale(0.96) translateY(8px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
-.modal-enter { animation: modalPop 0.22s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.modal-enter { animation: modalPop 0.22s var(--ease-fluent-decelerate) both; }
 
 /* SCROLLBAR */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
@@ -85,6 +113,14 @@ body {
 .glow-indigo { box-shadow: 0 0 30px rgba(99, 102, 241, 0.3); }
 .glow-red { box-shadow: 0 0 30px rgba(239, 68, 68, 0.3); }
 
-/* CARD HOVER */
-.floating-card { transition: transform 0.15s ease, box-shadow 0.15s ease; }
-.floating-card:hover { transform: translateY(-2px); box-shadow: 0 8px 32px rgba(99, 102, 241, 0.12); }
+/* CARD HOVER — reemplazado por Framer Motion spring en componentes.
+   Se mantiene como fallback CSS para elementos sin motion wrapper. */
+.floating-card {
+  transition: transform var(--duration-fluent-fast) var(--ease-fluent-decelerate),
+              box-shadow var(--duration-fluent-fast) var(--ease-fluent-decelerate);
+  will-change: transform;
+}
+.floating-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 32px rgba(99, 102, 241, 0.14);
+}
