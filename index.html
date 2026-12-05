@@ -449,17 +449,23 @@
                          x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
                          x-transition:enter-end="opacity-100 translate-y-0 scale-100"
                          class="page-enter" x-cloak>
-                        <!-- Tabs de filtro de archivado -->
-                        <div class="flex bg-slate-200/80 dark:bg-slate-900/90 border border-slate-300/40 dark:border-white/10 rounded-2xl p-1 gap-1 mb-4 max-w-xs">
-                            <button @click="archiveFilter = 'active'"
-                                    :class="archiveFilter === 'active' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-white font-black shadow-sm border border-slate-200/60 dark:border-white/10' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-bold'"
-                                    class="flex-1 py-2 px-3 text-xs rounded-xl transition text-center">
-                                Activos (<span x-text="students.filter(s => !s.archived).length"></span>)
-                            </button>
-                            <button @click="archiveFilter = 'archived'"
-                                    :class="archiveFilter === 'archived' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-white font-black shadow-sm border border-slate-200/60 dark:border-white/10' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-bold'"
-                                    class="flex-1 py-2 px-3 text-xs rounded-xl transition text-center">
-                                Archivados (<span x-text="students.filter(s => !!s.archived).length"></span>)
+                        <!-- Tabs de filtro de archivado + Exportar CSV -->
+                        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                            <div class="flex bg-slate-200/80 dark:bg-slate-900/90 border border-slate-300/40 dark:border-white/10 rounded-2xl p-1 gap-1 max-w-xs flex-1">
+                                <button @click="archiveFilter = 'active'"
+                                        :class="archiveFilter === 'active' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-white font-black shadow-sm border border-slate-200/60 dark:border-white/10' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-bold'"
+                                        class="flex-1 py-2 px-3 text-xs rounded-xl transition text-center">
+                                    Activos (<span x-text="students.filter(s => !s.archived).length"></span>)
+                                </button>
+                                <button @click="archiveFilter = 'archived'"
+                                        :class="archiveFilter === 'archived' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-white font-black shadow-sm border border-slate-200/60 dark:border-white/10' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-bold'"
+                                        class="flex-1 py-2 px-3 text-xs rounded-xl transition text-center">
+                                    Archivados (<span x-text="students.filter(s => !!s.archived).length"></span>)
+                                </button>
+                            </div>
+                            <button @click="exportStudentsCSV()" type="button" class="px-3.5 py-2 glass rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-slate-800 transition flex items-center gap-2 active:scale-95">
+                                <i class="fa-solid fa-file-csv text-emerald-600"></i>
+                                <span>Exportar CSV</span>
                             </button>
                         </div>
 
@@ -539,7 +545,7 @@
                          x-transition:enter-end="opacity-100 translate-y-0 scale-100"
                          class="page-enter space-y-4" x-cloak>
                         <!-- Selector de Sub-pestañas: Cobros vs Asistencias -->
-                        <div class="flex items-center justify-between gap-4 mb-2">
+                        <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
                             <div class="flex bg-slate-200/80 dark:bg-slate-900/90 border border-slate-300/40 dark:border-white/10 rounded-2xl p-1 gap-1">
                                 <button @click="historyTab = 'payments'"
                                         :class="historyTab === 'payments' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-white font-black shadow-sm border border-slate-200/60 dark:border-white/10' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-bold'"
@@ -553,22 +559,38 @@
                                 </button>
                             </div>
                             
-                            <span class="text-xs font-bold text-slate-400" x-text="historyTab === 'payments' ? (paymentHistory.length + ' cobros') : (historyData.length + ' meses')"></span>
+                            <div class="flex items-center gap-2">
+                                <button x-show="historyTab === 'payments'" @click="exportPaymentsCSV(true)" type="button" class="px-3 py-1.5 glass rounded-xl text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-slate-800 transition flex items-center gap-1.5 active:scale-95">
+                                    <i class="fa-solid fa-file-csv text-emerald-600"></i>
+                                    <span>Caja Mes</span>
+                                </button>
+                                <button x-show="historyTab === 'payments'" @click="exportPaymentsCSV(false)" type="button" class="px-3 py-1.5 glass rounded-xl text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-slate-800 transition flex items-center gap-1.5 active:scale-95">
+                                    <i class="fa-solid fa-download text-indigo-500"></i>
+                                    <span>Todo CSV</span>
+                                </button>
+                                <button x-show="historyTab === 'classes'" @click="exportAttendanceCSV()" type="button" class="px-3 py-1.5 glass rounded-xl text-[11px] font-bold text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-slate-800 transition flex items-center gap-1.5 active:scale-95">
+                                    <i class="fa-solid fa-file-csv text-emerald-600"></i>
+                                    <span>Exportar Asistencias</span>
+                                </button>
+                                <span class="text-xs font-bold text-slate-400 hidden sm:inline" x-text="historyTab === 'payments' ? (paymentHistory.length + ' cobros') : (historyData.length + ' meses')"></span>
+                            </div>
                         </div>
 
                         <!-- 1. SUB-VISTA: COBROS Y PAGOS (Efectivo / Transferencia, Fecha, Día) -->
                         <div x-show="historyTab === 'payments'" class="space-y-3">
                             <template x-for="tx in paymentHistory" :key="tx.id || tx.timestamp">
-                                <div class="card-item p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 floating-card border border-white/40 dark:border-white/10">
+                                <div class="card-item p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 floating-card border border-white/40 dark:border-white/10"
+                                     :class="tx.voided ? 'opacity-65 bg-red-500/5 border-red-300/30' : ''">
                                     <div class="flex items-center gap-3">
                                         <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-lg font-bold shrink-0 shadow-sm"
-                                             :class="tx.method === 'efectivo' ? 'bg-green-500/15 text-green-600' : 'bg-indigo-500/15 text-indigo-600'">
-                                            <i :class="tx.method === 'efectivo' ? 'fa-solid fa-money-bill-wave' : 'fa-solid fa-building-columns'"></i>
+                                             :class="tx.voided ? 'bg-red-500/15 text-red-500' : (tx.method === 'efectivo' ? 'bg-green-500/15 text-green-600' : 'bg-indigo-500/15 text-indigo-600')">
+                                            <i :class="tx.voided ? 'fa-solid fa-ban' : (tx.method === 'efectivo' ? 'fa-solid fa-money-bill-wave' : 'fa-solid fa-building-columns')"></i>
                                         </div>
                                         <div>
-                                            <div class="flex items-center gap-2">
-                                                <h4 class="font-extrabold text-sm text-slate-900 dark:text-white" x-text="tx.studentName"></h4>
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <h4 class="font-extrabold text-sm text-slate-900 dark:text-white" :class="tx.voided ? 'line-through text-slate-500' : ''" x-text="tx.studentName"></h4>
                                                 <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 uppercase" x-text="tx.type"></span>
+                                                <span x-show="tx.voided" class="text-[10px] font-black px-2 py-0.5 rounded-md bg-red-500/15 text-red-600 uppercase" x-text="'Anulado' + (tx.voidedAt ? ' · ' + tx.voidedAt : '')"></span>
                                             </div>
                                             <div class="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
                                                 <span class="font-bold text-indigo-600 dark:text-indigo-400 capitalize" x-text="tx.dayOfWeek"></span>
@@ -579,13 +601,32 @@
                                         </div>
                                     </div>
 
-                                    <div class="flex items-center justify-between sm:justify-end gap-3 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-white/5">
+                                    <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-white/5">
                                         <span class="text-xs font-black px-3 py-1 rounded-xl flex items-center gap-1.5"
                                               :class="tx.method === 'efectivo' ? 'bg-green-500/15 text-green-700 dark:text-green-400 border border-green-300/30' : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border border-indigo-300/30'">
                                             <i :class="tx.method === 'efectivo' ? 'fa-solid fa-money-bill-wave' : 'fa-solid fa-building-columns'"></i>
                                             <span x-text="tx.method === 'efectivo' ? 'Efectivo' : 'Transferencia'"></span>
                                         </span>
-                                        <span class="text-base font-black text-slate-900 dark:text-white" x-text="formatMoney(tx.amount)"></span>
+                                        <span class="text-base font-black text-slate-900 dark:text-white" :class="tx.voided ? 'line-through text-red-500 dark:text-red-400' : ''" x-text="formatMoney(tx.amount)"></span>
+                                        <template x-if="!tx.voided">
+                                            <div class="flex items-center gap-1.5">
+                                                <a x-show="buildWhatsAppReceiptUrl(tx) !== '#'"
+                                                   :href="buildWhatsAppReceiptUrl(tx)"
+                                                   target="_blank"
+                                                   title="Enviar comprobante por WhatsApp"
+                                                   class="px-2.5 py-1.5 rounded-lg bg-[#25D366]/15 text-[#15803d] dark:text-[#4ade80] hover:bg-[#25D366]/25 text-xs font-bold transition flex items-center gap-1 active:scale-95">
+                                                    <i class="fa-brands fa-whatsapp"></i>
+                                                    <span class="hidden md:inline">Comprobante</span>
+                                                </a>
+                                                <button @click="voidPayment(tx)"
+                                                        :disabled="voidingPaymentId === (tx.id || tx.timestamp)"
+                                                        type="button"
+                                                        title="Anular pago"
+                                                        class="px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-600 hover:bg-red-500/20 text-xs font-bold transition active:scale-95 disabled:opacity-50">
+                                                    Anular
+                                                </button>
+                                            </div>
+                                        </template>
                                     </div>
                                 </div>
                             </template>
@@ -1545,6 +1586,68 @@
                     <button @click="showPaymentModal = false" class="py-3 bg-white/40 text-slate-600 border border-white/40 rounded-xl font-bold hover:bg-white/60 transition">Cancelar</button>
                     <button @click="confirmPayment()" :disabled="savingPayment" class="py-3 bg-green-600 text-white rounded-xl font-bold shadow-lg hover:bg-green-700 transition disabled:opacity-50 disabled:cursor-not-allowed">Confirmar</button>
                 </div>
+            </div>
+        </div>
+
+        <!-- ===== MODAL: COMPROBANTE DIGITAL DE PAGO ===== -->
+        <div x-show="showReceiptModal && lastReceiptTx" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 pt-16 pb-24 md:p-4 overflow-y-auto">
+            <div class="fixed inset-0 z-40 modal-backdrop-base cursor-pointer"
+                 @click="showReceiptModal = false"
+                 x-show="showReceiptModal"
+                 x-transition:enter="backdrop-enter"
+                 x-transition:enter-start="backdrop-enter-start"
+                 x-transition:enter-end="backdrop-enter-end"
+                 x-transition:leave="backdrop-leave"
+                 x-transition:leave-start="backdrop-leave-start"
+                 x-transition:leave-end="backdrop-leave-end"></div>
+            <div class="glass-heavy rounded-[2rem] w-full max-w-sm shadow-2xl relative z-50 overflow-hidden p-6 text-center my-auto"
+                 x-show="showReceiptModal"
+                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
+                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter-end="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave="transition ease-in duration-150"
+                 x-transition:leave-start="opacity-100 scale-100"
+                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
+                <div class="w-16 h-16 bg-green-500/15 text-green-600 rounded-full flex items-center justify-center text-3xl mx-auto mb-3">
+                    <i class="fa-solid fa-circle-check"></i>
+                </div>
+                <h3 class="text-xl font-extrabold text-slate-800 dark:text-white">¡Pago Registrado!</h3>
+                <p class="text-xs font-mono text-slate-400 mt-0.5" x-text="'Recibo #' + (lastReceiptTx?.receiptNumber || '')"></p>
+
+                <div class="mt-4 bg-white/50 dark:bg-slate-900/50 border border-white/60 dark:border-white/10 rounded-2xl p-4 text-left space-y-2 text-xs">
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500 font-semibold">Alumno</span>
+                        <span class="font-bold text-slate-800 dark:text-white text-right" x-text="lastReceiptTx?.studentName"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500 font-semibold">Fecha</span>
+                        <span class="font-bold text-slate-700 dark:text-slate-200" x-text="lastReceiptTx?.date"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500 font-semibold">Concepto</span>
+                        <span class="font-bold text-slate-700 dark:text-slate-200 text-right" x-text="lastReceiptTx?.concept || lastReceiptTx?.type"></span>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <span class="text-slate-500 font-semibold">Método</span>
+                        <span class="font-bold text-slate-700 dark:text-slate-200 capitalize" x-text="lastReceiptTx?.method === 'transferencia' ? 'Transferencia' : 'Efectivo'"></span>
+                    </div>
+                    <div class="flex justify-between gap-2 pt-2 border-t border-slate-200/60 dark:border-white/10">
+                        <span class="text-slate-600 dark:text-slate-300 font-bold">Abonado</span>
+                        <span class="font-black text-base text-green-700 dark:text-green-400" x-text="formatMoney(lastReceiptTx?.amount)"></span>
+                    </div>
+                </div>
+
+                <a x-show="buildWhatsAppReceiptUrl(lastReceiptTx) !== '#'"
+                   :href="buildWhatsAppReceiptUrl(lastReceiptTx)"
+                   target="_blank"
+                   @click="showReceiptModal = false"
+                   class="w-full mt-4 py-3.5 bg-[#25D366] text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-md hover:brightness-105 transition text-sm active:scale-95">
+                    <i class="fa-brands fa-whatsapp text-lg"></i>
+                    <span>Enviar comprobante por WhatsApp</span>
+                </a>
+                <button @click="showReceiptModal = false" type="button" class="w-full mt-2.5 py-2.5 bg-white/40 dark:bg-white/5 text-slate-600 dark:text-slate-300 rounded-xl font-bold hover:bg-white/60 transition text-xs">
+                    Cerrar
+                </button>
             </div>
         </div>
 

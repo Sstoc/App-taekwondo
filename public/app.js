@@ -26,6 +26,7 @@ function tkdApp() {
                       this.showEditModal || 
                       this.showExamModal || 
                       this.showPaymentModal || 
+                      this.showReceiptModal ||
                       this.showSettingsModal || 
                       this.showStudentProfileModal || 
                       this.showStudentMenuModal ||
@@ -127,6 +128,10 @@ function tkdApp() {
         savingAttendance: false,
         savingStudent: false,
         promotingStudents: false,
+        syncingOfflineQueue: false,
+        voidingPaymentId: null,
+        showReceiptModal: false,
+        lastReceiptTx: null,
         isOnline: navigator.onLine,
         offlineQueue: JSON.parse(localStorage.getItem('cmk-offline-queue') || '[]'),
         
@@ -822,37 +827,92 @@ function tkdApp() {
         },
 
         updateLocalCache() {
-            localStorage.setItem('cmk-cache-students', JSON.stringify(this.students));
-            localStorage.setItem('cmk-cache-history', JSON.stringify(this.historyData));
-            localStorage.setItem('cmk-cache-tiers', JSON.stringify(this.priceTiers));
-            localStorage.setItem('cmk-cache-exam-tiers', JSON.stringify(this.examTiers));
-            localStorage.setItem('cmk-cache-schedules', JSON.stringify(this.studentSchedules));
-            localStorage.setItem('cmk-cache-payments', JSON.stringify(this.paymentHistory));
-            localStorage.setItem('cmk-cache-debts', JSON.stringify(this.debtDetails));
+            try {
+                localStorage.setItem('cmk-cache-students', JSON.stringify(this.students));
+                localStorage.setItem('cmk-cache-history', JSON.stringify(this.historyData));
+                localStorage.setItem('cmk-cache-tiers', JSON.stringify(this.priceTiers));
+                localStorage.setItem('cmk-cache-exam-tiers', JSON.stringify(this.examTiers));
+                localStorage.setItem('cmk-cache-schedules', JSON.stringify(this.studentSchedules));
+                localStorage.setItem('cmk-cache-payments', JSON.stringify(this.paymentHistory));
+                localStorage.setItem('cmk-cache-debts', JSON.stringify(this.debtDetails));
+            } catch (e) {
+                console.warn('No se pudo actualizar caché local (cuota/modo privado):', e);
+            }
         },
 
         enqueueOfflineAction(action) {
             this.offlineQueue.push(action);
-            localStorage.setItem('cmk-offline-queue', JSON.stringify(this.offlineQueue));
+            try {
+                localStorage.setItem('cmk-offline-queue', JSON.stringify(this.offlineQueue));
+            } catch (e) {
+                console.warn('No se pudo persistir cola offline:', e);
+            }
         },
 
         async syncOfflineQueue() {
-            if (this.offlineQueue.length === 0 || !this.isOnline || !this.user) return;
-            const queue = [...this.offlineQueue];
-            this.offlineQueue = [];
-            localStorage.setItem('cmk-offline-queue', JSON.stringify([]));
+            if (this.syncingOfflineQueue || this.offlineQueue.length === 0 || !this.isOnline || !this.user) return;
+            this.syncingOfflineQueue = true;
 
+            const queue = [...this.offlineQueue];
+            const remaining = [];
+            let succeededCount = 0;
             let needsSettingsSync = false;
-            for (let action of queue) {
+
+            try {
+                for (let i = 0; i < queue.length; i++) {
+                    const action = queue[i];
+                    try {
+                        if (action.type === 'saveSettings') {
+                            needsSettingsSync = true;
+                            succeededCount++;
+                            continue;
+                        }
+
+                        let res = null;
+                        if (action.type === 'upsertStudent') {
+                            res = await this.supabase.from('tkd_students').upsert(action.payload);
+                        } else if (action.type === 'updateStudent') {
+                            res = await this.supabase.from('tkd_students').update(action.payload).eq('id', action.id);
+                        } else if (action.type === 'deleteStudent') {
+                            res = await this.supabase.from('tkd_students').delete().eq('id', action.id);
+                        }
+
+                        if (res && res.error) {
+                            console.error('Sync error en acción:', action.type, res.error);
+                            remaining.push(action);
+                        } else {
+                            succeededCount++;
+                        }
+                    } catch (e) {
+                        console.error('Error de red sincronizando acción:', action.type, e);
+                        remaining.push(action);
+                    }
+                }
+
+                if (needsSettingsSync) {
+                    const settingsOk = await this.saveSettingsToDB(true);
+                    if (!settingsOk) {
+                        remaining.push({ type: 'saveSettings' });
+                    }
+                }
+
+                this.offlineQueue = remaining;
                 try {
-                    if (action.type === 'saveSettings') needsSettingsSync = true;
-                    if (action.type === 'upsertStudent') await this.supabase.from('tkd_students').upsert(action.payload);
-                    if (action.type === 'updateStudent') await this.supabase.from('tkd_students').update(action.payload).eq('id', action.id);
-                    if (action.type === 'deleteStudent') await this.supabase.from('tkd_students').delete().eq('id', action.id);
-                } catch(e) { console.error("Sync error:", e); }
+                    localStorage.setItem('cmk-offline-queue', JSON.stringify(remaining));
+                } catch (e) {
+                    console.warn('No se pudo actualizar cola offline en localStorage:', e);
+                }
+
+                if (remaining.length === 0 && succeededCount > 0) {
+                    this.showToast('Sincronización completada');
+                } else if (remaining.length > 0 && succeededCount > 0) {
+                    this.showToast(`Sincronización parcial: ${remaining.length} operación${remaining.length > 1 ? 'es' : ''} pendiente${remaining.length > 1 ? 's' : ''}`);
+                } else if (remaining.length > 0) {
+                    this.showToast('No se pudo sincronizar con Supabase. Se reintentará al recuperar señal.');
+                }
+            } finally {
+                this.syncingOfflineQueue = false;
             }
-            if (needsSettingsSync) await this.saveSettingsToDB(true);
-            this.showToast('Sincronización completada');
         },
 
         pickLatestSettingsRow(rows) {
@@ -1584,6 +1644,144 @@ function tkdApp() {
             return this.buildWhatsAppUrl(student.phone, msg);
         },
 
+        // --- COMPROBANTE DIGITAL DE PAGO POR WHATSAPP ---
+        buildWhatsAppReceiptUrl(tx) {
+            if (!tx) return '#';
+            const student = this.findStudentById(tx.studentId)
+                || this.students.find(s => (s.name || '').trim().toLowerCase() === (tx.studentName || '').trim().toLowerCase());
+            if (!student || !student.phone) return '#';
+
+            const firstName = (student.name || tx.studentName || '').trim().split(' ')[0];
+            const methodLabel = tx.method === 'transferencia' ? 'Transferencia' : 'Efectivo';
+            const conceptLabel = tx.concept || tx.type || 'Cuota Mensual';
+            const receiptCode = tx.receiptNumber || String(tx.id || '').slice(-6).toUpperCase();
+            const balance = (tx.balanceAfter !== undefined && tx.balanceAfter !== null)
+                ? Number(tx.balanceAfter)
+                : Number(student.debt || 0);
+
+            let balanceLine = '• *Estado:* Cuota al día ✓';
+            if (balance < 0) {
+                balanceLine = `• *Saldo a favor:* ${this.formatMoney(Math.abs(balance))} (para la próxima cuota)`;
+            } else if (balance > 0) {
+                balanceLine = `• *Saldo restante:* ${this.formatMoney(balance)}`;
+            }
+
+            const msg = `🥋 *COMPROBANTE DE PAGO*\n`
+                + `*Taekwondo Chang Moo Kwan*\n\n`
+                + `Hola ${firstName}! Confirmamos la recepción de tu pago:\n\n`
+                + `• *Recibo:* #${receiptCode}\n`
+                + `• *Fecha:* ${tx.date || '-'}\n`
+                + `• *Alumno:* ${tx.studentName || student.name}\n`
+                + `• *Concepto:* ${conceptLabel}\n`
+                + `• *Monto abonado:* ${this.formatMoney(tx.amount)}\n`
+                + `• *Método:* ${methodLabel}\n`
+                + `${balanceLine}\n\n`
+                + `¡Muchas gracias! 🙏🥋`;
+
+            return this.buildWhatsAppUrl(student.phone, msg);
+        },
+
+        // --- EXPORTACIÓN A CSV / EXCEL (UTF-8 CON BOM) ---
+        downloadCSV(filename, headers, rows) {
+            const escapeCell = (val) => {
+                const str = val === null || val === undefined ? '' : String(val);
+                if (/[",;\n\r]/.test(str)) {
+                    return '"' + str.replace(/"/g, '""') + '"';
+                }
+                return str;
+            };
+            const csvLines = [
+                headers.map(escapeCell).join(','),
+                ...rows.map(row => row.map(escapeCell).join(','))
+            ];
+            const csvContent = '\uFEFF' + csvLines.join('\r\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        },
+
+        exportStudentsCSV() {
+            const { isoDate } = this.getArgentinaDateParts();
+            const headers = ['Nombre', 'DNI', 'Cinturón', 'Teléfono', 'Cuota Mensual', 'Deuda', 'Saldo a Favor', 'Estado'];
+            const rows = (this.students || []).map(s => {
+                const debt = this.calcStudentDebt(s.id);
+                const credit = this.getStudentCredit(s.id);
+                const status = s.archived ? 'Archivado' : (debt > 0 ? 'Con deuda' : (credit > 0 ? 'Saldo a favor' : 'Al día'));
+                const fee = s.cuota_fija ? Number(s.tuition || 0) : this.getCurrentTierAmount(s);
+                return [
+                    s.name || '',
+                    s.dni || '',
+                    s.rank || '',
+                    s.phone || '',
+                    fee,
+                    debt,
+                    credit,
+                    status
+                ];
+            });
+            this.downloadCSV(`alumnos-taekwondo-${isoDate}.csv`, headers, rows);
+            this.showToast(`Nómina exportada (${rows.length} alumnos)`);
+        },
+
+        exportPaymentsCSV(onlyCurrentMonth = false) {
+            const { isoDate, year: curYear, month: curMonth } = this.getArgentinaDateParts();
+            const currentMonthLabel = new Date().toLocaleDateString('es-AR', { month: 'long', year: 'numeric', timeZone: 'America/Argentina/Buenos_Aires' }).toLowerCase();
+            const list = (this.paymentHistory || []).filter(tx => {
+                if (!tx) return false;
+                if (!onlyCurrentMonth) return true;
+                if (tx.timestamp) {
+                    const p = this.getArgentinaDateParts(new Date(tx.timestamp));
+                    if (p.year === curYear && p.month === curMonth) return true;
+                }
+                return (tx.month || '').toLowerCase() === currentMonthLabel;
+            });
+
+            const headers = ['Recibo', 'Fecha', 'Día', 'Mes', 'Alumno', 'Concepto', 'Método', 'Monto', 'Estado', 'Fecha Anulación'];
+            const rows = list.map(tx => [
+                tx.receiptNumber || String(tx.id || '').slice(-6).toUpperCase(),
+                tx.date || '',
+                tx.dayOfWeek || '',
+                tx.month || '',
+                tx.studentName || '',
+                tx.concept || tx.type || '',
+                tx.method === 'transferencia' ? 'Transferencia' : 'Efectivo',
+                Number(tx.amount || 0),
+                tx.voided ? 'Anulado' : 'Activo',
+                tx.voidedAt || ''
+            ]);
+            const suffix = onlyCurrentMonth ? 'mes-actual' : 'completo';
+            this.downloadCSV(`caja-cobros-${suffix}-${isoDate}.csv`, headers, rows);
+            this.showToast(`Caja exportada (${rows.length} movimientos)`);
+        },
+
+        exportAttendanceCSV() {
+            const { isoDate } = this.getArgentinaDateParts();
+            const headers = ['Mes', 'Fecha', 'Fecha ISO', 'Día', 'Cantidad Presentes', 'Alumnos Presentes'];
+            const rows = [];
+            for (const month of (this.historyData || [])) {
+                if (!Array.isArray(month.classes)) continue;
+                for (const clase of month.classes) {
+                    const names = this.getClassAttendeeNames(clase);
+                    rows.push([
+                        month.name || '',
+                        clase.date || '',
+                        clase.id || '',
+                        clase.dayOfWeek || '',
+                        names.length,
+                        names.join(' | ')
+                    ]);
+                }
+            }
+            this.downloadCSV(`asistencias-taekwondo-${isoDate}.csv`, headers, rows);
+            this.showToast(`Asistencias exportadas (${rows.length} clases)`);
+        },
+
         // --- MOTOR DE MESES ---
         getMonthsBetweenKeys(fromKey, toKey) {
             const isValid = (k) => typeof k === 'string' && /^\d{4}-\d{2}$/.test(k);
@@ -1804,6 +2002,7 @@ function tkdApp() {
                 let remaining = amount;
                 const entries = this.getStudentMonthlyDebts(this.paymentStudent.id);
                 const affectedMonths = [];
+                const affectedMonthKeys = [];
                 let hadPartial = false;
 
                 for (let entry of entries) {
@@ -1816,11 +2015,13 @@ function tkdApp() {
                         entry.paid = true;
                         entry.paidAmount = (entry.paidAmount || 0) + prevEntryAmount;
                         affectedMonths.push(monthLabel);
+                        affectedMonthKeys.push({ month: entry.month, amountApplied: prevEntryAmount, wasFullPaid: true });
                     } else {
                         entry.amount = prevEntryAmount - remaining;
                         entry.paidAmount = (entry.paidAmount || 0) + remaining;
                         hadPartial = true;
                         affectedMonths.push(`${monthLabel} (Parcial)`);
+                        affectedMonthKeys.push({ month: entry.month, amountApplied: remaining, wasFullPaid: false });
                         remaining = 0;
                     }
                 }
@@ -1850,6 +2051,7 @@ function tkdApp() {
 
                 const tx = {
                     id: this.createId(),
+                    receiptNumber: 'REC-' + String(Date.now()).slice(-6),
                     studentId: this.paymentStudent.id,
                     studentName: this.paymentStudent.name,
                     amount: amount,
@@ -1859,6 +2061,9 @@ function tkdApp() {
                     date: displayDate,
                     dayOfWeek: dayOfWeek.charAt(0).toUpperCase() + dayOfWeek.slice(1),
                     month: currentMonthCapitalized,
+                    balanceAfter: newDebt,
+                    affectedMonthKeys,
+                    voided: false,
                     timestamp: Date.now()
                 };
                 if (!Array.isArray(this.paymentHistory)) this.paymentHistory = [];
@@ -1901,8 +2106,10 @@ function tkdApp() {
                 }
 
                 this.showPaymentModal = false;
-                // Cerrar también el perfil del alumno al confirmar cobro
+                // Cerrar también el perfil del alumno al confirmar cobro y abrir comprobante digital
                 this.closeProfileModal();
+                this.lastReceiptTx = tx;
+                this.showReceiptModal = true;
                 this.triggerHaptic('success');
                 if (newDebt < 0) {
                     this.showToast('Pago registrado. Saldo a favor: ' + this.formatMoney(Math.abs(newDebt)));
@@ -1922,6 +2129,145 @@ function tkdApp() {
                 this.showToast('Error de red al registrar el cobro');
             } finally {
                 this.savingPayment = false;
+            }
+        },
+
+        async voidPayment(tx) {
+            if (!tx || tx.voided || this.voidingPaymentId) return;
+            const amount = Number(tx.amount || 0);
+            if (amount <= 0) return;
+
+            const label = tx.concept || tx.type || 'Pago';
+            if (!confirm(`¿Seguro que querés ANULAR el pago de ${this.formatMoney(amount)} de ${tx.studentName} (${label})?\n\nSe reintegrará la deuda y se descontará de la caja mensual.`)) {
+                return;
+            }
+
+            this.voidingPaymentId = tx.id || tx.timestamp;
+            const student = this.findStudentById(tx.studentId)
+                || this.students.find(s => (s.name || '').trim().toLowerCase() === (tx.studentName || '').trim().toLowerCase());
+
+            const previousHistoryData = JSON.parse(JSON.stringify(this.historyData || []));
+            const previousDebtDetails = JSON.parse(JSON.stringify(this.debtDetails || {}));
+            const previousPaymentHistory = JSON.parse(JSON.stringify(this.paymentHistory || []));
+            const previousStudentSnapshot = student ? { ...student } : null;
+            const studentIdx = student ? this.students.findIndex(s => s.id === student.id) : -1;
+
+            const rollback = () => {
+                this.historyData = previousHistoryData;
+                this.debtDetails = previousDebtDetails;
+                this.paymentHistory = previousPaymentHistory;
+                if (student && previousStudentSnapshot) {
+                    Object.assign(student, previousStudentSnapshot);
+                    if (studentIdx !== -1) this.students[studentIdx] = { ...student };
+                }
+            };
+
+            try {
+                const isExam = tx.type === 'Derecho a Examen';
+                let dbPayload = null;
+
+                if (student) {
+                    if (isExam) {
+                        student.exam_paid = false;
+                        student.exam_paid_amount = 0;
+                        dbPayload = { exam_paid: false, exam_paid_amount: 0 };
+                    } else {
+                        const restoredDebt = Number(student.debt || 0) + amount;
+                        student.debt = restoredDebt;
+                        dbPayload = { debt: restoredDebt };
+
+                        // Revertir meses afectados en debtDetails
+                        const entries = Array.isArray(this.debtDetails[student.id]) ? this.debtDetails[student.id] : [];
+                        if (Array.isArray(tx.affectedMonthKeys) && tx.affectedMonthKeys.length > 0 && entries.length > 0) {
+                            for (const item of tx.affectedMonthKeys) {
+                                const target = entries.find(e => e && e.month === item.month);
+                                if (!target) continue;
+                                const applied = Number(item.amountApplied || 0);
+                                target.paidAmount = Math.max(0, Number(target.paidAmount || 0) - applied);
+                                if (item.wasFullPaid) {
+                                    target.amount = applied;
+                                    target.paid = false;
+                                } else {
+                                    target.amount = Number(target.amount || 0) + applied;
+                                    target.paid = false;
+                                }
+                            }
+                            this.debtDetails = { ...this.debtDetails };
+                        } else {
+                            // Para pagos anteriores sin affectedMonthKeys, reconciliar automáticamente con la nueva deuda
+                            this.debtDetails[student.id] = this.getStudentMonthlyDebts(student.id);
+                            this.debtDetails = { ...this.debtDetails };
+                        }
+                    }
+
+                    if (studentIdx !== -1) this.students[studentIdx] = { ...student };
+                }
+
+                // Descontar de la caja del mes correspondiente al pago
+                let deducted = false;
+                if (tx.month && Array.isArray(this.historyData)) {
+                    const targetMonth = this.historyData.find(m => m && (m.name || '').toLowerCase() === tx.month.toLowerCase());
+                    if (targetMonth) {
+                        targetMonth.revenue = Math.max(0, Number(targetMonth.revenue || 0) - amount);
+                        this.historyData = [...this.historyData];
+                        deducted = true;
+                    }
+                }
+                if (!deducted) {
+                    this.addMonthlyRevenue(-amount);
+                }
+
+                // Marcar la transacción como anulada sin borrarla del historial
+                const voidedDate = new Date().toLocaleDateString('es-AR', {
+                    timeZone: 'America/Argentina/Buenos_Aires',
+                    day: '2-digit',
+                    month: 'short',
+                    year: 'numeric'
+                });
+                const txIndex = this.paymentHistory.findIndex(item => item && (item.id === tx.id || item.timestamp === tx.timestamp));
+                if (txIndex !== -1) {
+                    this.paymentHistory[txIndex] = {
+                        ...this.paymentHistory[txIndex],
+                        voided: true,
+                        voidedAt: voidedDate,
+                        voidedTimestamp: Date.now()
+                    };
+                    this.paymentHistory = [...this.paymentHistory];
+                }
+
+                if (this.user && student && dbPayload) {
+                    if (!this.isOnline) {
+                        this.enqueueOfflineAction({ type: 'updateStudent', id: student.id, payload: dbPayload });
+                        this.saveSettingsToDB();
+                    } else {
+                        const { error } = await this.supabase.from('tkd_students').update(dbPayload).eq('id', student.id);
+                        if (error) {
+                            rollback();
+                            this.showToast('Error al revertir el saldo en Supabase');
+                            return;
+                        }
+                        const saved = await this.saveSettingsToDB();
+                        if (!saved) {
+                            rollback();
+                            return;
+                        }
+                    }
+                } else if (this.user) {
+                    const saved = await this.saveSettingsToDB();
+                    if (!saved) {
+                        rollback();
+                        return;
+                    }
+                }
+
+                this.triggerHaptic('heavy');
+                this.showToast('Pago anulado. Deuda y caja actualizadas.');
+            } catch (err) {
+                console.error('Error anulando pago:', err);
+                rollback();
+                this.showToast('Error de red al anular el pago');
+            } finally {
+                this.voidingPaymentId = null;
             }
         },
 
