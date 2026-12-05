@@ -19,6 +19,7 @@ const SUPABASE_KEY = 'sb_publishable_iCPuyn5_jTXvtPl4zwwbVA_uf-F3W05';
 function tkdApp() {
     return {
         view: 'dashboard',
+        tabAnimTick: 0,
         search: '',
         
         get hasAnyModalOpen() {
@@ -116,6 +117,7 @@ function tkdApp() {
 
         // Misc
         appReady: false,
+        appReadyAt: null,
         isInitialDataLoading: true,
         toastMsg: '',
         toastTimer: null,
@@ -193,6 +195,13 @@ function tkdApp() {
         graduations: [],
 
         async init() {
+            if (typeof this.$watch === 'function') {
+                this.$watch('view', () => { this.tabAnimTick++; });
+                this.$watch('archiveFilter', () => { this.tabAnimTick++; });
+                this.$watch('historyTab', () => { this.tabAnimTick++; });
+                this.$watch('studentView', () => { this.tabAnimTick++; });
+            }
+
             if (SUPABASE_URL === 'TU_URL_AQUI' || !SUPABASE_URL.startsWith('http')) {
                 this.authError = "ADVERTENCIA: Debes colocar tus credenciales reales de Supabase en el código para iniciar sesión.";
                 this.appReady = true;
@@ -290,7 +299,8 @@ function tkdApp() {
             } finally {
                 setTimeout(() => {
                     this.appReady = true;
-                }, 400);
+                    this.appReadyAt = Date.now();
+                }, 550);
             }
         },
 
@@ -453,11 +463,7 @@ function tkdApp() {
             // Si es el admin principal
             if (user.email === 'aandres.moreno3@gmail.com') {
                 this.userRole = 'admin';
-                const hasCachedData = (Array.isArray(this.students) && this.students.length > 0)
-                    || (Array.isArray(this.paymentHistory) && this.paymentHistory.length > 0)
-                    || (Array.isArray(this.historyData) && this.historyData.length > 0);
-                this.isInitialDataLoading = !hasCachedData;
-                this.appReady = true;
+                this.isInitialDataLoading = true;
                 await this.loadDataFromDB();
                 if (this.isOnline) this.syncOfflineQueue();
                 this.checkNewMonthBilling();
@@ -465,7 +471,6 @@ function tkdApp() {
                 // Cualquier otra cuenta entra en el Portal de Alumno
                 this.userRole = 'student';
                 this.isInitialDataLoading = false;
-                this.appReady = true;
                 let profile = null;
                 try {
                     const { data } = await this.supabase
@@ -938,7 +943,23 @@ function tkdApp() {
                 console.error('Error de red en loadDataFromDB:', e);
                 this.showToast('Error de conexión al sincronizar datos');
             } finally {
-                this.isInitialDataLoading = false;
+                const finishLoading = () => {
+                    if (!this.isInitialDataLoading) return;
+                    if (!this.appReady || !this.appReadyAt) {
+                        setTimeout(finishLoading, 50);
+                        return;
+                    }
+                    const elapsedAfterReady = Date.now() - this.appReadyAt;
+                    const remaining = Math.max(0, 650 - elapsedAfterReady);
+                    if (remaining > 0) {
+                        setTimeout(() => {
+                            this.isInitialDataLoading = false;
+                        }, remaining);
+                    } else {
+                        this.isInitialDataLoading = false;
+                    }
+                };
+                finishLoading();
             }
         },
 
@@ -967,13 +988,6 @@ function tkdApp() {
                 if (cachedDebts) this.debtDetails = JSON.parse(cachedDebts);
                 const cachedGrads = localStorage.getItem('cmk-cache-graduations');
                 if (cachedGrads) this.graduations = JSON.parse(cachedGrads);
-                if (
-                    (Array.isArray(this.students) && this.students.length > 0) ||
-                    (Array.isArray(this.paymentHistory) && this.paymentHistory.length > 0) ||
-                    (Array.isArray(this.historyData) && this.historyData.length > 0)
-                ) {
-                    this.isInitialDataLoading = false;
-                }
             } catch(e) {}
         },
 
