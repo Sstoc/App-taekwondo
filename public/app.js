@@ -1221,10 +1221,39 @@ function tkdApp() {
             } catch(e) {}
         },
 
-        // --- DESGLOSE DE DEUDA MENSUAL ---
+        // --- DESGLOSE DE DEUDA MENSUAL Y SALDO A FAVOR ---
+        findStudentById(studentId) {
+            if (!studentId) return null;
+            return this.students.find(st => st.id === studentId)
+                || (this.linkedStudent?.id === studentId ? this.linkedStudent : null)
+                || this.availableStudentsToLink?.find(st => st.id === studentId)
+                || null;
+        },
+
+        getStudentCredit(studentId) {
+            const s = this.findStudentById(studentId);
+            const debt = Number(s?.debt || 0);
+            return debt < 0 ? Math.abs(debt) : 0;
+        },
+
+        getTotalDojoDebt() {
+            return (this.students || [])
+                .filter(s => !s.archived && Number(s.debt || 0) > 0)
+                .reduce((sum, s) => sum + Number(s.debt || 0), 0);
+        },
+
+        getProjectedPaymentCredit() {
+            if (!this.paymentStudent) return 0;
+            const currentBalance = Number(this.paymentStudent.debt || 0);
+            const payAmt = Number(this.paymentAmount) || 0;
+            if (payAmt <= 0) return 0;
+            const resultingBalance = currentBalance - payAmt;
+            return resultingBalance < 0 ? Math.abs(resultingBalance) : 0;
+        },
+
         getStudentMonthlyDebts(studentId) {
             if (!studentId) return [];
-            const s = this.students.find(st => st.id === studentId) || (this.linkedStudent?.id === studentId ? this.linkedStudent : null) || this.availableStudentsToLink?.find(st => st.id === studentId);
+            const s = this.findStudentById(studentId);
             const actualDebt = Number(s?.debt || 0);
 
             const hasDirectKey = Array.isArray(this.debtDetails[studentId]);
@@ -1236,7 +1265,7 @@ function tkdApp() {
 
             // Agrupar y consolidar entradas válidas por mes (YYYY-MM)
             const byMonth = new Map();
-            const paidMonths = new Set();
+            const existingMonthKeys = new Set();
             let needsSync = !hasDirectKey && rawEntries.length > 0;
 
             for (const item of rawEntries) {
@@ -1250,7 +1279,7 @@ function tkdApp() {
                 const paidAmount = Number(item.paidAmount || 0);
                 const isPaid = !!item.paid;
 
-                if (isPaid) paidMonths.add(monthKey);
+                existingMonthKeys.add(monthKey);
 
                 if (!byMonth.has(monthKey)) {
                     if (item.label !== expectedLabel) {
@@ -1276,19 +1305,18 @@ function tkdApp() {
                 needsSync = true;
             }
 
-            const unpaidTotal = entries
-                .filter(d => !d.paid && Number(d.amount || 0) > 0)
-                .reduce((sum, d) => sum + Number(d.amount || 0), 0);
+            const unpaidEntries = entries.filter(d => !d.paid && Number(d.amount || 0) > 0);
+            const unpaidTotal = unpaidEntries.reduce((sum, d) => sum + Number(d.amount || 0), 0);
 
-            if (actualDebt === 0 && unpaidTotal > 0) {
-                // Alumno está al día en BD
+            if (actualDebt <= 0 && unpaidTotal > 0) {
+                // Alumno al día (0) o con saldo a favor (< 0): marcar cuotas anteriores como pagadas sin borrar el saldo a favor
                 entries.forEach(e => { e.paid = true; });
+                needsSync = true;
             } else if (actualDebt > 0 && unpaidTotal === 0) {
                 // Reconstruir el desglose mes a mes en lugar de agrupar todo en 'Deuda anterior'
-                const today = new Date();
                 const refKey = isValidMonthKey(this.lastBilled)
                     ? this.lastBilled
-                    : `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+                    : this.getArgentinaDateParts().monthKey;
                 const [refYear, refMonth] = refKey.split('-').map(Number);
 
                 const currentTier = Number(this.priceTiers?.lastApplied) || 1;
@@ -1305,7 +1333,7 @@ function tkdApp() {
                     const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
                     offset++;
 
-                    if (paidMonths.has(monthKey)) continue;
+                    if (existingMonthKeys.has(monthKey)) continue;
 
                     const chunk = (monthlyFee > 0 && remaining > monthlyFee) ? monthlyFee : remaining;
                     generated.push({
@@ -1318,6 +1346,65 @@ function tkdApp() {
                 }
 
                 entries = [...entries, ...generated].sort((a, b) => a.month.localeCompare(b.month));
+                needsSync = true;
+            } else if (actualDebt > 0 && unpaidTotal > 0 && actualDebt !== unpaidTotal) {
+                // Reconciliar diferencia entre BD (s.debt) y desglose mensual para que tarjeta y panel coincidan siempre
+                if (actualDebt > unpaidTotal) {
+                    let diff = actualDebt - unpaidTotal;
+                    const currentTier = Number(this.priceTiers?.lastApplied) || 1;
+                    const monthlyFee = s?.cuota_fija
+                        ? Number(s.tuition || 0)
+                        : Number(this.priceTiers?.[`tier${currentTier}`] || this.priceTiers?.tier1 || s?.tuition || 0);
+
+                    const refKey = isValidMonthKey(this.lastBilled)
+                        ? this.lastBilled
+                        : this.getArgentinaDateParts().monthKey;
+                    const [refYear, refMonth] = refKey.split('-').map(Number);
+
+                    const generated = [];
+                    let offset = 0;
+                    while (monthlyFee > 0 && diff >= monthlyFee && offset < 24) {
+                        const d = new Date(refYear, refMonth - 1 - offset, 1);
+                        const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                        offset++;
+                        if (existingMonthKeys.has(monthKey)) continue;
+                        existingMonthKeys.add(monthKey);
+                        generated.push({
+                            month: monthKey,
+                            label: this.getMonthLabel(monthKey),
+                            amount: monthlyFee,
+                            paid: false
+                        });
+                        diff -= monthlyFee;
+                    }
+
+                    if (diff > 0) {
+                        const latestUnpaid = unpaidEntries[unpaidEntries.length - 1];
+                        if (latestUnpaid) {
+                            latestUnpaid.amount = Number(latestUnpaid.amount || 0) + diff;
+                        }
+                    }
+
+                    if (generated.length > 0) {
+                        entries = [...entries, ...generated].sort((a, b) => a.month.localeCompare(b.month));
+                    }
+                } else {
+                    // actualDebt < unpaidTotal: descontar excedente FIFO sobre las cuotas impagas más antiguas
+                    let excess = unpaidTotal - actualDebt;
+                    for (const entry of unpaidEntries) {
+                        if (excess <= 0) break;
+                        const amt = Number(entry.amount || 0);
+                        if (excess >= amt) {
+                            excess -= amt;
+                            entry.paid = true;
+                            entry.paidAmount = Number(entry.paidAmount || 0) + amt;
+                        } else {
+                            entry.amount = amt - excess;
+                            entry.paidAmount = Number(entry.paidAmount || 0) + excess;
+                            excess = 0;
+                        }
+                    }
+                }
                 needsSync = true;
             }
 
@@ -1340,13 +1427,12 @@ function tkdApp() {
 
         calcStudentDebt(studentId) {
             if (!studentId) return 0;
+            const s = this.findStudentById(studentId);
+            const actualDebt = Number(s?.debt || 0);
+            if (actualDebt <= 0) return 0;
             const unpaidEntries = this.getUnpaidMonths(studentId);
             const unpaidTotal = unpaidEntries.reduce((sum, d) => sum + Number(d.amount || 0), 0);
-            if (unpaidTotal === 0) {
-                const s = this.students.find(st => st.id === studentId) || (this.linkedStudent?.id === studentId ? this.linkedStudent : null) || this.availableStudentsToLink?.find(st => st.id === studentId);
-                if (s && Number(s.debt || 0) > 0) return Number(s.debt);
-            }
-            return unpaidTotal;
+            return unpaidTotal > 0 ? unpaidTotal : actualDebt;
         },
 
         // --- SISTEMA DE TEMAS (LIGHT / DARK / SYSTEM) ---
@@ -1398,7 +1484,10 @@ function tkdApp() {
                     .filter(d => !d.paid && /^\d{4}-\d{2}$/.test(d.month || '') && Number(d.amount || 0) > 0)
                     .reduce((sum, d) => sum + Number(d.amount || 0), 0);
 
-                if (currentDebt > 0 && (unpaidValidSum === 0 || hasOnlyLegacy)) {
+                if (
+                    (currentDebt > 0 && (unpaidValidSum !== currentDebt || hasOnlyLegacy))
+                    || (currentDebt <= 0 && (unpaidValidSum > 0 || hasOnlyLegacy))
+                ) {
                     this.debtDetails[s.id] = this.getStudentMonthlyDebts(s.id);
                     migrated = true;
                 }
@@ -1470,10 +1559,19 @@ function tkdApp() {
 
         buildWhatsAppDebtUrl(student) {
             if (!student || !student.phone) return '#';
+            const firstName = (student.name || '').trim().split(' ')[0];
+            const credit = this.getStudentCredit(student.id);
+
+            if (credit > 0) {
+                const msg = `🥋 *Taekwondo Chang Moo Kwan*\n\n`
+                    + `Hola ${firstName}! Te confirmamos que estás al día con tus cuotas y contás con un *saldo a favor de ${this.formatMoney(credit)}* para la próxima cuota.\n\n`
+                    + `¡Muchas gracias! 🙏🥋`;
+                return this.buildWhatsAppUrl(student.phone, msg);
+            }
+
             const unpaid = this.getUnpaidMonths(student.id);
             if (unpaid.length === 0) return '#';
 
-            const firstName = (student.name || '').trim().split(' ')[0];
             const lines = unpaid.map(d => `• ${d.label}: ${this.formatMoney(d.amount)}`);
             const total = unpaid.reduce((sum, d) => sum + Number(d.amount || 0), 0);
 
@@ -1531,13 +1629,39 @@ function tkdApp() {
                                 const alreadyExists = this.debtDetails[s.id].some(d => d && d.month === mKey);
                                 if (alreadyExists) continue;
 
-                                s.debt = Number(s.debt || 0) + monthlyAmount;
-                                this.debtDetails[s.id].push({
-                                    month: mKey,
-                                    label: this.getMonthLabel(mKey),
-                                    amount: monthlyAmount,
-                                    paid: false
-                                });
+                                const prevBalance = Number(s.debt || 0);
+                                const availableCredit = prevBalance < 0 ? Math.abs(prevBalance) : 0;
+                                s.debt = prevBalance + monthlyAmount;
+
+                                if (availableCredit >= monthlyAmount) {
+                                    // El saldo a favor cubre toda la cuota del nuevo mes
+                                    this.debtDetails[s.id].push({
+                                        month: mKey,
+                                        label: this.getMonthLabel(mKey),
+                                        amount: 0,
+                                        paid: true,
+                                        paidAmount: monthlyAmount,
+                                        creditApplied: monthlyAmount
+                                    });
+                                } else if (availableCredit > 0) {
+                                    // El saldo a favor cubre parcialmente la cuota nueva
+                                    const remainingToPay = monthlyAmount - availableCredit;
+                                    this.debtDetails[s.id].push({
+                                        month: mKey,
+                                        label: this.getMonthLabel(mKey),
+                                        amount: remainingToPay,
+                                        paid: false,
+                                        paidAmount: availableCredit,
+                                        creditApplied: availableCredit
+                                    });
+                                } else {
+                                    this.debtDetails[s.id].push({
+                                        month: mKey,
+                                        label: this.getMonthLabel(mKey),
+                                        amount: monthlyAmount,
+                                        paid: false
+                                    });
+                                }
                                 studentChanged = true;
                             }
 
@@ -1605,6 +1729,7 @@ function tkdApp() {
 
                     for (let s of this.students) {
                         if (s.archived || s.cuota_fija) continue; // No aplicar recargo a archivados ni cuota fija
+                        if (Number(s.debt || 0) <= 0) continue; // No aplicar recargo si está al día o con saldo a favor
 
                         // Evitar recargo de mora a alumnos recién inscriptos en el mes actual
                         if (s.created_at) {
@@ -1650,8 +1775,9 @@ function tkdApp() {
         openPaymentModal(student) {
             if (!student) return;
             this.paymentStudent = student;
-            // Sugerir cobrar exactamente el total de la deuda calculada
-            this.paymentAmount = this.calcStudentDebt(student.id);
+            // Si tiene deuda sugerir el total adeudado; si está al día o con saldo a favor sugerir 1 cuota para pago adelantado
+            const currentDebt = this.calcStudentDebt(student.id);
+            this.paymentAmount = currentDebt > 0 ? currentDebt : this.getCurrentTierAmount(student);
             this.paymentMethod = 'efectivo';
             this.showPaymentModal = true;
         },
@@ -1670,8 +1796,8 @@ function tkdApp() {
             const previousPaymentHistory = JSON.parse(JSON.stringify(this.paymentHistory || []));
 
             try {
-                // Restar del debt, si queda < 0 poner en 0
-                const newDebt = Math.max(0, previousDebt - amount);
+                // Restar el pago del saldo actual; si el pago supera la deuda queda saldo negativo (a favor)
+                const newDebt = previousDebt - amount;
                 this.paymentStudent.debt = newDebt;
 
                 // Aplicar pago FIFO a desglose mensual y registrar qué meses se cubrieron
@@ -1711,7 +1837,12 @@ function tkdApp() {
                 const currentMonthCapitalized = currentMonthName.charAt(0).toUpperCase() + currentMonthName.slice(1);
 
                 let typeLabel = 'Cuota Mensual';
-                if (affectedMonths.length > 0) {
+                if (newDebt < 0) {
+                    const creditLabel = `Saldo a favor (${this.formatMoney(Math.abs(newDebt))})`;
+                    typeLabel = affectedMonths.length > 0
+                        ? `Cuota ${affectedMonths.join(', ')} + ${creditLabel}`
+                        : `Pago Adelantado - ${creditLabel}`;
+                } else if (affectedMonths.length > 0) {
                     typeLabel = hadPartial ? `Pago Parcial - ${affectedMonths.join(', ')}` : `Cuota ${affectedMonths.join(', ')}`;
                 } else {
                     typeLabel = `Cuota ${currentMonthCapitalized}`;
@@ -1773,7 +1904,9 @@ function tkdApp() {
                 // Cerrar también el perfil del alumno al confirmar cobro
                 this.closeProfileModal();
                 this.triggerHaptic('success');
-                if (newDebt > 0) {
+                if (newDebt < 0) {
+                    this.showToast('Pago registrado. Saldo a favor: ' + this.formatMoney(Math.abs(newDebt)));
+                } else if (newDebt > 0) {
                     this.showToast('Pago parcial registrado. Resta: ' + this.formatMoney(newDebt));
                 } else {
                     this.showToast('Cobro registrado. Cuota al día');
@@ -1938,7 +2071,8 @@ function tkdApp() {
                     .filter(e => e && !e.paid && /^\d{4}-\d{2}$/.test(e.month || '') && Number(e.amount || 0) > 0)
                     .reduce((sum, e) => sum + Number(e.amount || 0), 0);
 
-                if (inputDebt === 0) {
+                if (inputDebt <= 0) {
+                    // Al día (0) o saldo a favor (< 0): marcar cuotas anteriores como pagadas y conservar el crédito en form.debt
                     const allEntries = this.getStudentMonthlyDebts(this.form.id);
                     allEntries.forEach(e => { e.paid = true; });
                     this.debtDetails = { ...this.debtDetails };
