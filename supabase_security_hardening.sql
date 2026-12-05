@@ -187,6 +187,11 @@ DECLARE
     v_meta JSONB;
     v_debt_map JSONB;
     v_student_debt JSONB;
+    v_rel_charges JSONB;
+    v_rel_attendance JSONB;
+    v_rel_payments JSONB;
+    v_rel_graduations JSONB;
+    v_legacy_history JSONB;
     v_result JSONB;
 BEGIN
     IF auth.uid() IS NULL THEN
@@ -216,54 +221,162 @@ BEGIN
         ELSE '{}'::jsonb
     END;
 
-    v_debt_map := COALESCE(v_meta -> 'debt_details', '{}'::jsonb) || COALESCE(v_settings.debt_details, '{}'::jsonb);
-    v_student_debt := CASE
-        WHEN v_student_id IS NOT NULL AND v_debt_map ? v_student_id
-        THEN jsonb_build_object(v_student_id, v_debt_map -> v_student_id)
-        ELSE '{}'::jsonb
-    END;
+    IF v_student_id IS NOT NULL AND to_regclass('public.tkd_student_charges') IS NOT NULL THEN
+        SELECT jsonb_agg(
+            jsonb_build_object(
+                'month', c.month_key,
+                'label', c.label,
+                'amount', c.amount,
+                'paidAmount', c.paid_amount,
+                'creditApplied', c.credit_applied,
+                'familyDiscountPct', c.family_discount_pct,
+                'enrolledThisMonth', c.enrolled_this_month,
+                'paid', c.paid,
+                'paidAt', c.paid_at
+            )
+            ORDER BY c.month_key ASC
+        )
+        INTO v_rel_charges
+        FROM public.tkd_student_charges c
+        WHERE c.student_id::text = v_student_id;
+    END IF;
+
+    IF v_student_id IS NOT NULL AND v_rel_charges IS NOT NULL THEN
+        v_student_debt := jsonb_build_object(v_student_id, v_rel_charges);
+    ELSE
+        v_debt_map := COALESCE(v_meta -> 'debt_details', '{}'::jsonb) || COALESCE(v_settings.debt_details, '{}'::jsonb);
+        v_student_debt := CASE
+            WHEN v_student_id IS NOT NULL AND v_debt_map ? v_student_id
+            THEN jsonb_build_object(v_student_id, v_debt_map -> v_student_id)
+            ELSE '{}'::jsonb
+        END;
+    END IF;
+
+    IF v_student_id IS NOT NULL AND to_regclass('public.tkd_attendance') IS NOT NULL THEN
+        SELECT COALESCE(
+            jsonb_agg(
+                jsonb_build_object(
+                    'class_date', to_char(a.class_date, 'YYYY-MM-DD'),
+                    'student_id', a.student_id::text
+                )
+                ORDER BY a.class_date DESC
+            ),
+            '[]'::jsonb
+        )
+        INTO v_rel_attendance
+        FROM public.tkd_attendance a
+        WHERE a.student_id::text = v_student_id;
+    ELSE
+        v_rel_attendance := '[]'::jsonb;
+    END IF;
+
+    IF v_student_id IS NOT NULL AND to_regclass('public.tkd_payments') IS NOT NULL THEN
+        SELECT COALESCE(
+            jsonb_agg(
+                jsonb_build_object(
+                    'id', pay.id,
+                    'student_id', pay.student_id::text,
+                    'student_name', pay.student_name,
+                    'receipt_number', pay.receipt_number,
+                    'amount', pay.amount,
+                    'method', pay.method,
+                    'concept', pay.concept,
+                    'payment_type', pay.payment_type,
+                    'months_covered', pay.months_covered,
+                    'balance_after', pay.balance_after,
+                    'status', pay.status,
+                    'voided_at', pay.voided_at,
+                    'created_at', pay.created_at
+                )
+                ORDER BY pay.created_at DESC
+            ),
+            '[]'::jsonb
+        )
+        INTO v_rel_payments
+        FROM public.tkd_payments pay
+        WHERE pay.student_id::text = v_student_id;
+    ELSE
+        v_rel_payments := '[]'::jsonb;
+    END IF;
+
+    IF v_student_id IS NOT NULL AND to_regclass('public.tkd_graduations') IS NOT NULL THEN
+        SELECT COALESCE(
+            jsonb_agg(
+                jsonb_build_object(
+                    'id', g.id,
+                    'student_id', g.student_id::text,
+                    'from_rank', g.from_rank,
+                    'to_rank', g.to_rank,
+                    'exam_date', to_char(g.exam_date, 'YYYY-MM-DD'),
+                    'fee_amount', g.fee_amount,
+                    'created_at', g.created_at
+                )
+                ORDER BY g.exam_date DESC
+            ),
+            '[]'::jsonb
+        )
+        INTO v_rel_graduations
+        FROM public.tkd_graduations g
+        WHERE g.student_id::text = v_student_id;
+    ELSE
+        v_rel_graduations := '[]'::jsonb;
+    END IF;
+
+    IF jsonb_array_length(COALESCE(v_rel_attendance, '[]'::jsonb)) = 0 THEN
+        SELECT COALESCE(
+            jsonb_agg(
+                jsonb_build_object(
+                    'name', m ->> 'name',
+                    'classes', COALESCE(
+                        (
+                            SELECT jsonb_agg(
+                                jsonb_build_object(
+                                    'id', c ->> 'id',
+                                    'date', c ->> 'date',
+                                    'dayOfWeek', c ->> 'dayOfWeek'
+                                )
+                            )
+                            FROM jsonb_array_elements(COALESCE(m -> 'classes', '[]'::jsonb)) c
+                            WHERE v_student_id IS NOT NULL AND (
+                                (jsonb_typeof(c -> 'attendeeIds') = 'array' AND (c -> 'attendeeIds') ? v_student_id)
+                                OR (
+                                    v_student_name IS NOT NULL
+                                    AND jsonb_typeof(c -> 'attendees') = 'array'
+                                    AND EXISTS (
+                                        SELECT 1
+                                        FROM jsonb_array_elements_text(c -> 'attendees') att(val)
+                                        WHERE lower(trim(att.val)) = lower(trim(v_student_name))
+                                    )
+                                )
+                            )
+                        ),
+                        '[]'::jsonb
+                    )
+                )
+            ),
+            '[]'::jsonb
+        )
+        INTO v_legacy_history
+        FROM jsonb_array_elements(COALESCE(v_settings.history_data, '[]'::jsonb)) m;
+    ELSE
+        v_legacy_history := '[]'::jsonb;
+    END IF;
 
     v_result := jsonb_build_object(
         'price_tiers', COALESCE(v_settings.price_tiers, v_meta -> 'price_tiers'),
         'exam_tiers', COALESCE(v_settings.exam_tiers, v_meta -> 'exam_tiers'),
+        'exam_requirements', COALESCE(
+            NULLIF(to_jsonb(v_settings) -> 'exam_requirements', '{}'::jsonb),
+            v_meta -> 'exam_requirements',
+            '{}'::jsonb
+        ),
         'schedules', COALESCE(v_settings.schedules, v_meta -> 'schedules', '[]'::jsonb),
+        'admin_whatsapp', to_jsonb(v_settings) ->> 'admin_whatsapp',
         'debt_details', v_student_debt,
-        'history_data', COALESCE(
-            (
-                SELECT jsonb_agg(
-                    jsonb_build_object(
-                        'name', m ->> 'name',
-                        'classes', COALESCE(
-                            (
-                                SELECT jsonb_agg(
-                                    jsonb_build_object(
-                                        'id', c ->> 'id',
-                                        'date', c ->> 'date',
-                                        'dayOfWeek', c ->> 'dayOfWeek'
-                                    )
-                                )
-                                FROM jsonb_array_elements(COALESCE(m -> 'classes', '[]'::jsonb)) c
-                                WHERE v_student_id IS NOT NULL AND (
-                                    (jsonb_typeof(c -> 'attendeeIds') = 'array' AND (c -> 'attendeeIds') ? v_student_id)
-                                    OR (
-                                        v_student_name IS NOT NULL
-                                        AND jsonb_typeof(c -> 'attendees') = 'array'
-                                        AND EXISTS (
-                                            SELECT 1
-                                            FROM jsonb_array_elements_text(c -> 'attendees') att(val)
-                                            WHERE lower(trim(att.val)) = lower(trim(v_student_name))
-                                        )
-                                    )
-                                )
-                            ),
-                            '[]'::jsonb
-                        )
-                    )
-                )
-                FROM jsonb_array_elements(COALESCE(v_settings.history_data, '[]'::jsonb)) m
-            ),
-            '[]'::jsonb
-        )
+        'attendance_rows', COALESCE(v_rel_attendance, '[]'::jsonb),
+        'payments', COALESCE(v_rel_payments, '[]'::jsonb),
+        'graduations', COALESCE(v_rel_graduations, '[]'::jsonb),
+        'history_data', COALESCE(v_legacy_history, '[]'::jsonb)
     );
 
     RETURN v_result;
