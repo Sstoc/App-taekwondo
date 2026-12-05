@@ -114,6 +114,7 @@ function tkdApp() {
         paymentMethod: 'efectivo', // 'efectivo' | 'transferencia'
         historyTab: 'payments', // 'payments' | 'classes'
         paymentHistory: [],
+        openPaymentMonths: {},
 
         // Misc
         appReady: false,
@@ -313,6 +314,104 @@ function tkdApp() {
                 if (targetName && (tx.studentName || '').trim().toLowerCase() === targetName) return true;
                 return false;
             });
+        },
+
+        isPaymentMonthOpen(key, idx) {
+            if (Object.prototype.hasOwnProperty.call(this.openPaymentMonths, key)) {
+                return !!this.openPaymentMonths[key];
+            }
+            return idx === 0;
+        },
+
+        togglePaymentMonth(key, idx) {
+            const current = this.isPaymentMonthOpen(key, idx);
+            this.openPaymentMonths = { ...this.openPaymentMonths, [key]: !current };
+        },
+
+        get groupedPaymentHistory() {
+            if (!Array.isArray(this.paymentHistory) || this.paymentHistory.length === 0) return [];
+            const monthNames = [
+                'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+                'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+            ];
+            const monthAliasMap = {
+                ene: 0, enero: 0, feb: 1, febrero: 1, mar: 2, marzo: 2,
+                abr: 3, abril: 3, may: 4, mayo: 4, jun: 5, junio: 5,
+                jul: 6, julio: 6, ago: 7, agosto: 7, sep: 8, sept: 8, septiembre: 8,
+                oct: 9, octubre: 9, nov: 10, noviembre: 10, dic: 11, diciembre: 11
+            };
+
+            const resolveLocalDate = (tx) => {
+                if (tx?.created_at) {
+                    const d = new Date(tx.created_at);
+                    if (!Number.isNaN(d.getTime())) return d;
+                }
+                if (tx?.timestamp !== undefined && tx?.timestamp !== null && tx?.timestamp !== '') {
+                    const num = Number(tx.timestamp);
+                    if (!Number.isNaN(num) && num > 0) {
+                        const d = new Date(num);
+                        if (!Number.isNaN(d.getTime())) return d;
+                    }
+                }
+                if (typeof tx?.date === 'string' && tx.date.trim()) {
+                    const raw = tx.date.trim();
+                    const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+                    if (isoMatch) {
+                        return new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+                    }
+                    const esMatch = raw.toLowerCase().match(/(\d{1,2})\s+(?:de\s+)?([a-záéíóú]+)\.?\s+(?:de\s+)?(\d{4})/i);
+                    if (esMatch && monthAliasMap[esMatch[2]] !== undefined) {
+                        return new Date(Number(esMatch[3]), monthAliasMap[esMatch[2]], Number(esMatch[1]));
+                    }
+                    const parsed = new Date(raw);
+                    if (!Number.isNaN(parsed.getTime())) return parsed;
+                }
+                if (typeof tx?.month === 'string' && tx.month.trim()) {
+                    const mMatch = tx.month.toLowerCase().match(/([a-záéíóú]+)\s+(?:de\s+)?(\d{4})/i);
+                    if (mMatch && monthAliasMap[mMatch[1]] !== undefined) {
+                        return new Date(Number(mMatch[2]), monthAliasMap[mMatch[1]], 1);
+                    }
+                }
+                return new Date(0);
+            };
+
+            const groupsMap = new Map();
+            this.paymentHistory.forEach((tx) => {
+                if (!tx) return;
+                const dt = resolveLocalDate(tx);
+                const year = dt.getFullYear();
+                const monthIdx = dt.getMonth();
+                const key = `${year}-${String(monthIdx + 1).padStart(2, '0')}`;
+                const label = `${monthNames[monthIdx]} ${year}`;
+                if (!groupsMap.has(key)) {
+                    groupsMap.set(key, {
+                        key,
+                        label,
+                        items: [],
+                        activeCount: 0,
+                        totalAmount: 0
+                    });
+                }
+                const group = groupsMap.get(key);
+                group.items.push({ tx, sortTime: dt.getTime() });
+                const isActive = !tx.voided && tx.status !== 'voided';
+                if (isActive) {
+                    group.activeCount += 1;
+                    group.totalAmount += Number(tx.amount || 0);
+                }
+            });
+
+            return Array.from(groupsMap.values())
+                .sort((a, b) => b.key.localeCompare(a.key))
+                .map((group) => ({
+                    key: group.key,
+                    label: group.label,
+                    activeCount: group.activeCount,
+                    totalAmount: group.totalAmount,
+                    items: group.items
+                        .sort((a, b) => b.sortTime - a.sortTime)
+                        .map((entry) => entry.tx)
+                }));
         },
 
         // --- AUTENTICACIÓN ---
