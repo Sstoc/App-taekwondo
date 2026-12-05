@@ -398,6 +398,47 @@ html.dark .shadow-2xl { --tw-shadow-color: rgba(0,0,0,0.4); }
 html.dark .floating-card {
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.30);
 }
+
+/* --- Skeleton Loaders con efecto Shimmer --- */
+@keyframes skeletonShimmer {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
+}
+
+.skeleton-shimmer {
+    position: relative;
+    overflow: hidden;
+    background-color: rgba(148, 163, 184, 0.18);
+}
+
+html.dark .skeleton-shimmer,
+.dark .skeleton-shimmer {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+.skeleton-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+    animation: skeletonShimmer 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+html.dark .skeleton-shimmer::after,
+.dark .skeleton-shimmer::after {
+    background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.12) 50%, transparent 100%);
+}
+
+/* --- Confirmación de Comprobante --- */
+@keyframes receiptCheckPop {
+    0% { opacity: 0; transform: scale(0.5) rotate(-12deg); }
+    70% { transform: scale(1.12) rotate(0deg); }
+    100% { opacity: 1; transform: scale(1); }
+}
+
+.receipt-check-pop {
+    animation: receiptCheckPop 420ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
 @media (hover: hover) {
     html.dark .floating-card:hover {
         box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);

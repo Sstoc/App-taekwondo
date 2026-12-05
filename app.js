@@ -116,6 +116,7 @@ function tkdApp() {
 
         // Misc
         appReady: false,
+        isInitialDataLoading: true,
         toastMsg: '',
         toastTimer: null,
         confirmReset: false,
@@ -171,6 +172,8 @@ function tkdApp() {
         voidingPaymentId: null,
         showReceiptModal: false,
         lastReceiptTx: null,
+        recentlyPaidStudentId: null,
+        recentlyPaidTimer: null,
         isOnline: navigator.onLine,
         offlineQueue: JSON.parse(localStorage.getItem('cmk-offline-queue') || '[]'),
         
@@ -262,7 +265,9 @@ function tkdApp() {
 
                 const { data: { session } } = await this.supabase.auth.getSession();
                 if (session?.user) {
-                    await this.startUserSession(session.user);
+                    this.startUserSession(session.user);
+                } else {
+                    this.isInitialDataLoading = false;
                 }
 
                 this.supabase.auth.onAuthStateChange(async (event, session) => {
@@ -277,6 +282,7 @@ function tkdApp() {
                         this.user = null;
                         this.students = [];
                         this.historyData = [];
+                        this.isInitialDataLoading = false;
                     }
                 });
             } catch (e) {
@@ -447,12 +453,19 @@ function tkdApp() {
             // Si es el admin principal
             if (user.email === 'aandres.moreno3@gmail.com') {
                 this.userRole = 'admin';
+                const hasCachedData = (Array.isArray(this.students) && this.students.length > 0)
+                    || (Array.isArray(this.paymentHistory) && this.paymentHistory.length > 0)
+                    || (Array.isArray(this.historyData) && this.historyData.length > 0);
+                this.isInitialDataLoading = !hasCachedData;
+                this.appReady = true;
                 await this.loadDataFromDB();
                 if (this.isOnline) this.syncOfflineQueue();
                 this.checkNewMonthBilling();
             } else {
                 // Cualquier otra cuenta entra en el Portal de Alumno
                 this.userRole = 'student';
+                this.isInitialDataLoading = false;
+                this.appReady = true;
                 let profile = null;
                 try {
                     const { data } = await this.supabase
@@ -924,6 +937,8 @@ function tkdApp() {
             } catch (e) {
                 console.error('Error de red en loadDataFromDB:', e);
                 this.showToast('Error de conexión al sincronizar datos');
+            } finally {
+                this.isInitialDataLoading = false;
             }
         },
 
@@ -952,6 +967,13 @@ function tkdApp() {
                 if (cachedDebts) this.debtDetails = JSON.parse(cachedDebts);
                 const cachedGrads = localStorage.getItem('cmk-cache-graduations');
                 if (cachedGrads) this.graduations = JSON.parse(cachedGrads);
+                if (
+                    (Array.isArray(this.students) && this.students.length > 0) ||
+                    (Array.isArray(this.paymentHistory) && this.paymentHistory.length > 0) ||
+                    (Array.isArray(this.historyData) && this.historyData.length > 0)
+                ) {
+                    this.isInitialDataLoading = false;
+                }
             } catch(e) {}
         },
 
@@ -1782,6 +1804,24 @@ function tkdApp() {
             return (this.students || [])
                 .filter(s => !s.archived && Number(s.debt || 0) > 0)
                 .reduce((sum, s) => sum + Number(s.debt || 0), 0);
+        },
+
+        getMonthlyCollectionProgress() {
+            const collected = Number(this.getCurrentMonthRevenue() || 0);
+            const pendingDebt = Number(this.getTotalDojoDebt() || 0);
+            const totalExpected = collected + pendingDebt;
+            if (totalExpected <= 0) return 0;
+            return Math.min(100, Math.round((collected / totalExpected) * 100));
+        },
+
+        markRecentlyPaid(studentId) {
+            if (!studentId) return;
+            this.recentlyPaidStudentId = studentId;
+            if (this.recentlyPaidTimer) clearTimeout(this.recentlyPaidTimer);
+            this.recentlyPaidTimer = setTimeout(() => {
+                this.recentlyPaidStudentId = null;
+                this.recentlyPaidTimer = null;
+            }, 1500);
         },
 
         getProjectedPaymentCredit() {
@@ -3084,6 +3124,7 @@ function tkdApp() {
                 this.showPaymentModal = false;
                 // Cerrar también el perfil del alumno al confirmar cobro y abrir comprobante digital
                 this.closeProfileModal();
+                this.markRecentlyPaid(this.paymentStudent.id);
                 this.lastReceiptTx = tx;
                 this.showReceiptModal = true;
                 this.triggerHaptic('success');
@@ -3987,6 +4028,7 @@ function tkdApp() {
                     this.activeStudent = { ...targetStudent };
                 }
                 this.showAnnualFeeModal = false;
+                this.markRecentlyPaid(targetStudent.id);
                 this.lastReceiptTx = tx;
                 this.showReceiptModal = true;
                 this.triggerHaptic('success');
@@ -4080,6 +4122,7 @@ function tkdApp() {
                 this.updateLocalCache();
 
                 this.students = [...this.students];
+                this.markRecentlyPaid(this.examPaymentStudent.id);
                 this.showExamModal = false;
                 this.triggerHaptic('success');
                 this.showToast('Pago de examen registrado exitosamente');

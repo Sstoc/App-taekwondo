@@ -61,6 +61,43 @@
             --fluent-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
         }
 
+        html, body {
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        @keyframes floatGentle {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .float-gentle {
+            animation: floatGentle 3s ease-in-out infinite;
+        }
+
+        @keyframes fluentPageEnter {
+            0% { opacity: 0; transform: translateY(36px) scale(0.98); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .fluent-page-enter {
+            animation: fluentPageEnter 420ms cubic-bezier(0.1, 0.9, 0.2, 1) both;
+        }
+
+        @keyframes fluentStaggerItem {
+            0% { opacity: 0; transform: translateY(28px) scale(0.95); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .fluent-stagger-item {
+            animation: fluentStaggerItem 360ms cubic-bezier(0.22, 1.25, 0.36, 1) both;
+            animation-delay: calc(40ms + var(--stagger-idx, 0) * 65ms);
+        }
+
+        @keyframes paidRowBounce {
+            0% { transform: translateY(-10px); }
+            100% { transform: translateY(0); }
+        }
+        .paid-row-bounce {
+            animation: paidRowBounce 350ms cubic-bezier(0.175, 0.885, 0.32, 1.5);
+        }
+
         .glass, .glass-cloud-header, .nav-pill, .modal-backdrop-base {
             -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
             backdrop-filter: blur(24px) saturate(180%) !important;
@@ -71,7 +108,7 @@
         }
 
         /* Micro-interacciones Windows 11 Fluent Design */
-        .card-item, .floating-card, button:not([disabled]), .nav-pill, [role="button"] {
+        .card-item, .floating-card, button:not([disabled]):not([class*="active:scale-"]), .nav-pill, [role="button"] {
             transition: transform 280ms var(--fluent-out);
             will-change: transform;
         }
@@ -80,12 +117,12 @@
             .card-item:hover, .floating-card:hover {
                 transform: translateY(-4px) scale(1.015);
             }
-            button:not([disabled]):hover, [role="button"]:hover {
+            button:not([disabled]):not([class*="active:scale-"]):hover, [role="button"]:hover {
                 transform: translateY(-2px);
             }
         }
 
-        .card-item:active, .floating-card:active, button:not([disabled]):active, .nav-pill:active, [role="button"]:active {
+        .card-item:active, .floating-card:active, button:not([disabled]):not([class*="active:scale-"]):active, .nav-pill:active, [role="button"]:active {
             transform: scale(0.95) !important;
             transition: transform 120ms var(--fluent-out) !important;
         }
@@ -102,14 +139,14 @@
         <!-- SPLASH SCREEN / ANIMACIÓN DE INICIO -->
         <div id="splash-screen" 
              x-show="!appReady" 
-             x-transition:leave="transition ease-out duration-500" 
-             x-transition:leave-start="opacity-100 scale-100" 
-             x-transition:leave-end="opacity-0 scale-95"
-             class="fixed inset-0 z-[9999] bg-slate-950 flex flex-col items-center justify-center p-6 select-none">
+             x-transition:leave="transition-opacity ease-out duration-500" 
+             x-transition:leave-start="opacity-100" 
+             x-transition:leave-end="opacity-0"
+             class="fixed inset-0 z-[9999] bg-slate-950 flex flex-col items-center justify-center p-6 select-none page-enter">
             <div class="relative flex flex-col items-center">
-                <img src="logo.jpeg" alt="CMK Logo" onerror="this.onerror=null;this.src='logo.jpeg';" class="w-24 h-24 rounded-3xl object-cover shadow-2xl mb-6 border border-white/10">
+                <img src="logo.jpeg" alt="CMK Logo" onerror="this.onerror=null;this.src='logo.jpeg';" class="w-24 h-24 rounded-3xl object-cover shadow-2xl mb-6 border border-white/10 float-gentle">
                 <h1 class="text-2xl font-black text-white tracking-wider mb-1">CHANG MOO KWAN</h1>
-                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-8">Sistema Oficial de Gestión</p>
+                <p class="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-8 animate-pulse transition-opacity duration-500">Sistema Oficial de Gestión</p>
                 
                 <div class="w-44 h-1.5 bg-slate-800/80 rounded-full overflow-hidden relative">
                     <div class="h-full bg-indigo-500 rounded-full animate-progress"></div>
@@ -238,15 +275,25 @@
                     </div>
                 </div>
                 <nav class="space-y-2">
-                    <template x-for="item in menu" :key="item.id">
-                        <button @click="view = item.id" 
-                                :class="view === item.id ? 'bg-indigo-50 text-indigo-700 translate-x-2' : 'text-slate-500 hover:bg-slate-50'" 
-                                class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-all duration-300">
-                            <i :class="item.icon + ' w-5'"></i> <span x-text="item.label"></span>
-                        </button>
-                    </template>
+                    <div class="relative">
+                        <div class="pointer-events-none absolute left-0 right-0 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-500/20 border border-indigo-200/60 dark:border-indigo-400/20 shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.35,0.64,1)]"
+                             :style="`transform: translateY(${Math.max(0, menu.findIndex(m => m.id === view)) * 56}px)`"></div>
+                        <div class="relative z-10 space-y-2">
+                            <template x-for="item in menu" :key="item.id">
+                                <button @click="view = item.id" 
+                                        :class="view === item.id ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-500 hover:bg-slate-50/70 dark:hover:bg-white/5'" 
+                                        class="w-full h-12 flex items-center justify-between px-4 rounded-xl font-bold transition-transform duration-150 active:scale-[0.97]">
+                                    <span class="flex items-center gap-3">
+                                        <i :class="item.icon + ' w-5'"></i> <span x-text="item.label"></span>
+                                    </span>
+                                    <span x-show="item.id === 'dashboard' && getTotalDojoDebt() > 0"
+                                          class="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse shadow-sm"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
                     <!-- Botón Ajustes -->
-                    <button @click="openSettingsModal()" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-slate-500 hover:bg-slate-50 transition-all duration-300">
+                    <button @click="openSettingsModal()" class="w-full h-12 flex items-center gap-3 px-4 rounded-xl font-bold text-slate-500 hover:bg-slate-50 transition-transform duration-150 active:scale-[0.97]">
                         <i class="fa-solid fa-gear w-5"></i> <span>Ajustes</span>
                     </button>
                 </nav>
@@ -317,6 +364,20 @@
                         </div>
                         <span>Modo Offline. Los cambios se guardarán localmente.</span>
                     </div>
+                    <!-- INDICADOR DE SINCRONIZACIÓN EN SEGUNDO PLANO -->
+                    <div x-show="syncingOfflineQueue"
+                         x-cloak
+                         x-transition:enter="transition-opacity duration-300"
+                         x-transition:enter-start="opacity-0"
+                         x-transition:enter-end="opacity-100"
+                         x-transition:leave="transition-opacity duration-500"
+                         x-transition:leave-start="opacity-100"
+                         x-transition:leave-end="opacity-0"
+                         class="bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 px-3.5 py-2 rounded-xl flex items-center gap-2.5 text-xs font-bold shadow-sm transition-opacity duration-500"
+                         :class="syncingOfflineQueue ? 'animate-pulse' : ''">
+                        <i class="fa-solid fa-arrows-rotate fa-spin text-indigo-500"></i>
+                        <span>Sincronizando cambios en segundo plano...</span>
+                    </div>
                     <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-2">
                         <div>
                             <p x-show="view === 'dashboard'" class="text-sm font-bold text-indigo-500 mb-1" x-text="getGreeting()"></p>
@@ -347,16 +408,49 @@
 
                     <!-- ===== DASHBOARD ===== -->
                     <div x-show="view === 'dashboard'" 
-                         x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
-                         x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
-                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                         class="page-enter space-y-6">
+                         class="fluent-page-enter space-y-6">
+                        <!-- Skeleton Dashboard -->
+                        <div x-show="isInitialDataLoading" class="space-y-6" aria-busy="true" aria-label="Cargando resumen">
+                            <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+                                <template x-for="i in 3" :key="'sk-dash-kpi-' + i">
+                                    <div class="glass p-5 rounded-2xl space-y-3" :class="i === 3 ? 'col-span-2 md:col-span-1' : ''">
+                                        <div class="h-3 w-20 rounded-full skeleton-shimmer"></div>
+                                        <div class="h-8 w-28 rounded-xl skeleton-shimmer"></div>
+                                        <div class="h-2 w-full rounded-full skeleton-shimmer"></div>
+                                    </div>
+                                </template>
+                            </div>
+                            <div class="space-y-3">
+                                <div class="flex items-center justify-between mb-2">
+                                    <div class="h-4 w-36 rounded-full skeleton-shimmer"></div>
+                                    <div class="h-6 w-28 rounded-lg skeleton-shimmer"></div>
+                                </div>
+                                <template x-for="i in 4" :key="'sk-dash-row-' + i">
+                                    <div class="card-item p-3 rounded-xl flex items-center justify-between gap-3">
+                                        <div class="flex items-center gap-3 flex-1 min-w-0">
+                                            <div class="w-10 h-10 rounded-full shrink-0 skeleton-shimmer"></div>
+                                            <div class="space-y-2 flex-1 max-w-[200px]">
+                                                <div class="h-3.5 w-3/4 rounded-full skeleton-shimmer"></div>
+                                                <div class="h-2.5 w-1/2 rounded-full skeleton-shimmer"></div>
+                                            </div>
+                                        </div>
+                                        <div class="h-8 w-24 rounded-lg shrink-0 skeleton-shimmer"></div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <div x-show="!isInitialDataLoading"
+                             x-transition:enter="transition-opacity duration-300"
+                             x-transition:enter-start="opacity-0"
+                             x-transition:enter-end="opacity-100"
+                             class="space-y-6">
                         <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
-                            <div class="glass p-5 rounded-2xl floating-card cursor-pointer" @click="view='students'">
+                            <div class="glass p-5 rounded-2xl floating-card cursor-pointer fluent-stagger-item" style="--stagger-idx: 0" @click="view='students'">
                                 <p class="text-xs font-bold uppercase text-slate-400">Alumnos</p>
                                 <p class="text-3xl font-black text-slate-800" x-text="students.filter(s => !s.archived).length"></p>
                             </div>
-                            <div class="glass p-5 rounded-2xl floating-card relative">
+                            <div class="glass p-5 rounded-2xl floating-card relative fluent-stagger-item" style="--stagger-idx: 1">
                                 <div class="flex items-center justify-between">
                                     <p class="text-xs font-bold uppercase text-green-600 dark:text-green-400">Recaudado</p>
                                     <button @click="showRevenue = !showRevenue" class="text-slate-400 hover:text-slate-600 dark:text-slate-400 dark:hover:text-white transition w-6 h-6 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-white/10" title="Mostrar/Ocultar">
@@ -367,8 +461,19 @@
                                     <span x-show="showRevenue" x-text="formatMoney(getCurrentMonthRevenue())"></span>
                                     <span x-show="!showRevenue">$ ••••••</span>
                                 </p>
+                                <div class="mt-2.5">
+                                    <div class="flex items-center justify-between text-[10px] font-bold text-slate-400 mb-1">
+                                        <span>Recaudación mensual</span>
+                                        <span :class="getMonthlyCollectionProgress() >= 100 ? 'text-emerald-600 dark:text-emerald-400' : ''" x-text="getMonthlyCollectionProgress() + '%'"></span>
+                                    </div>
+                                    <div class="w-full h-1.5 bg-slate-200/80 dark:bg-slate-700/80 rounded-full overflow-hidden">
+                                        <div class="h-full rounded-full transition-all duration-1000"
+                                             :class="getMonthlyCollectionProgress() >= 100 ? 'bg-emerald-500 animate-pulse' : 'bg-indigo-500'"
+                                             :style="`width: ${getMonthlyCollectionProgress()}%`"></div>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="col-span-2 md:col-span-1 glass-indigo text-white p-5 rounded-2xl relative overflow-hidden cursor-pointer" @click="view='exams'">
+                            <div class="col-span-2 md:col-span-1 glass-indigo text-white p-5 rounded-2xl relative overflow-hidden cursor-pointer fluent-stagger-item" style="--stagger-idx: 2" @click="view='exams'">
                                 <p class="text-xs font-bold uppercase text-indigo-200">Próximo Examen</p>
                                 <p class="text-xl font-bold mt-1" x-text="formatExamDate(getUpcomingExamDate())"></p>
                                 <p class="text-xs text-indigo-200 mt-2">Faltan <span class="font-bold text-white" x-text="countSaturdays(getUpcomingExamDate())"></span> Sábados</p>
@@ -376,7 +481,7 @@
                         </div>
 
                         <!-- Cuota actual -->
-                        <div class="glass rounded-2xl p-4 flex items-center justify-between">
+                        <div class="glass rounded-2xl p-4 flex items-center justify-between fluent-stagger-item" style="--stagger-idx: 3">
                             <div>
                                 <p class="text-xs font-bold uppercase text-indigo-500">Cuota hoy <span class="text-indigo-400 font-normal" x-text="'(' + getCurrentTierLabel() + ')'"></span></p>
                                 <p class="text-2xl font-black text-indigo-700" x-text="formatMoney(getCurrentTierAmount(null))"></p>
@@ -389,20 +494,24 @@
                         </div>
 
                                 <div>
-                            <div class="flex items-center justify-between mb-4">
+                            <div class="flex items-center justify-between mb-4 fluent-stagger-item" style="--stagger-idx: 4">
                                 <h3 class="font-bold text-slate-800 flex items-center gap-2">
                                     <i class="fa-solid fa-wallet text-slate-400"></i> Estado de Cuotas
                                 </h3>
-                                <span x-show="getTotalDojoDebt() > 0" class="text-xs font-bold text-red-600 bg-red-50 px-2.5 py-1 rounded-lg border border-red-100">
-                                    Por cobrar: <span x-text="formatMoney(getTotalDojoDebt())"></span>
+                                <span x-show="students.filter(s => !s.archived).length > 0"
+                                      class="text-xs font-bold px-2.5 py-1 rounded-lg border transition-all duration-700"
+                                      :class="getTotalDojoDebt() > 0 ? 'text-red-600 bg-red-50 border-red-100 dark:text-red-400 dark:bg-red-500/10 dark:border-red-500/20' : 'text-emerald-700 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-500/15 dark:border-emerald-500/30'">
+                                    <span x-show="getTotalDojoDebt() > 0">Por cobrar: <span x-text="formatMoney(getTotalDojoDebt())"></span></span>
+                                    <span x-show="getTotalDojoDebt() === 0">Por cobrar: $0 · Al día ✓</span>
                                 </span>
                             </div>
                             <div class="space-y-3">
                                 <template x-for="student in students.filter(s => !s.archived)" :key="student.id">
-                                    <div class="card-item p-3 rounded-xl flex items-center justify-between floating-card">
+                                    <div class="card-item p-3 rounded-xl flex items-center justify-between floating-card transition-all duration-300"
+                                         :class="recentlyPaidStudentId === student.id ? 'paid-row-bounce ring-2 ring-emerald-400/70 bg-emerald-50/70 dark:bg-emerald-950/30' : ''">
                                         
                                         <div class="flex items-center gap-3">
-                                            <div class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs border"
+                                            <div class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs border transition-all duration-300"
                                                  :class="calcStudentDebt(student.id) > 0 ? 'bg-red-50 text-red-500 border-red-100' : (getStudentCredit(student.id) > 0 ? 'bg-sky-50 text-sky-600 border-sky-200' : 'bg-green-50 text-green-600 border-green-100')">
                                                 <span x-text="student.name.substring(0,2)"></span>
                                             </div>
@@ -414,20 +523,20 @@
 
                                         <div>
                                             <template x-if="calcStudentDebt(student.id) > 0">
-                                                <button @click="openPaymentModal(student)" class="bg-slate-900 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-lg active:scale-95 transition flex items-center gap-2">
+                                                <button @click="openPaymentModal(student)" class="bg-slate-900 text-white px-4 py-2 rounded-lg text-xs font-bold shadow-lg transition-all duration-200 active:scale-[0.90] flex items-center gap-2">
                                                     <span>Cobrar</span>
                                                     <span class="text-indigo-200" x-text="formatMoney(calcStudentDebt(student.id))"></span>
                                                     <span class="bg-red-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full" x-text="getUnpaidMonths(student.id).length + ' mes' + (getUnpaidMonths(student.id).length > 1 ? 'es' : '')"></span>
                                                 </button>
                                             </template>
                                             <template x-if="calcStudentDebt(student.id) === 0 && getStudentCredit(student.id) > 0">
-                                                <button @click="openPaymentModal(student)" title="Registrar pago adelantado" class="flex items-center gap-1.5 text-sky-700 bg-sky-50 hover:bg-sky-100 px-3 py-1.5 rounded-lg border border-sky-200 active:scale-95 transition">
+                                                <button @click="openPaymentModal(student)" title="Registrar pago adelantado" class="flex items-center gap-1.5 text-sky-700 bg-sky-50 hover:bg-sky-100 px-3 py-1.5 rounded-lg border border-sky-200 transition-all duration-200 active:scale-[0.90]">
                                                     <i class="fa-solid fa-piggy-bank text-xs"></i>
                                                     <span class="text-xs font-bold" x-text="'Saldo a favor: ' + formatMoney(getStudentCredit(student.id))"></span>
                                                 </button>
                                             </template>
                                             <template x-if="calcStudentDebt(student.id) === 0 && getStudentCredit(student.id) === 0">
-                                                <button @click="openPaymentModal(student)" title="Registrar pago adelantado" class="flex items-center gap-1 text-green-600 bg-green-50 hover:bg-green-100 px-3 py-1.5 rounded-lg border border-green-100 active:scale-95 transition">
+                                                <button @click="openPaymentModal(student)" title="Registrar pago adelantado" class="flex items-center gap-1 text-green-600 bg-green-50 hover:bg-green-100 px-3 py-1.5 rounded-lg border border-green-100 transition-all duration-200 active:scale-[0.90]">
                                                     <i class="fa-solid fa-check text-xs"></i>
                                                     <span class="text-xs font-bold">Al día</span>
                                                 </button>
@@ -440,17 +549,37 @@
                                 </div>
                             </div>
                         </div>
+                        </div>
 
                     </div>
 
                     <!-- ===== STUDENTS ===== -->
                     <div x-show="view === 'students'" 
-                         x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
-                         x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
-                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                         class="page-enter" x-cloak>
+                         class="fluent-page-enter" x-cloak>
+                        <!-- Skeleton Alumnos -->
+                        <div x-show="isInitialDataLoading" class="glass rounded-3xl p-3 md:p-5 shadow-xl border border-white/50" aria-busy="true" aria-label="Cargando alumnos">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <template x-for="i in 5" :key="'sk-stu-' + i">
+                                    <div class="card-item rounded-2xl p-4 flex items-center justify-between gap-3">
+                                        <div class="flex items-center gap-4 flex-1 min-w-0">
+                                            <div class="w-12 h-12 rounded-full shrink-0 skeleton-shimmer"></div>
+                                            <div class="space-y-2 flex-1 max-w-[210px]">
+                                                <div class="h-4 w-4/5 rounded-full skeleton-shimmer"></div>
+                                                <div class="h-3 w-1/2 rounded-full skeleton-shimmer"></div>
+                                            </div>
+                                        </div>
+                                        <div class="h-6 w-20 rounded-full shrink-0 skeleton-shimmer"></div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <div x-show="!isInitialDataLoading"
+                             x-transition:enter="transition-opacity duration-300"
+                             x-transition:enter-start="opacity-0"
+                             x-transition:enter-end="opacity-100">
                         <!-- Tabs de filtro de archivado / familias + Exportar CSV -->
-                        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div class="flex flex-wrap items-center justify-between gap-3 mb-4 fluent-stagger-item" style="--stagger-idx: 0">
                             <div class="flex bg-slate-200/80 dark:bg-slate-900/90 border border-slate-300/40 dark:border-white/10 rounded-2xl p-1 gap-1 max-w-md flex-1">
                                 <button @click="archiveFilter = 'active'"
                                         :class="archiveFilter === 'active' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-white font-black shadow-sm border border-slate-200/60 dark:border-white/10' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-bold'"
@@ -474,13 +603,17 @@
                             </button>
                         </div>
 
-                         <div class="relative mb-6">
+                         <div class="relative mb-6 fluent-stagger-item" style="--stagger-idx: 1">
                             <input type="text" x-model="search" :placeholder="archiveFilter === 'families' ? 'Buscar familia, tutor o alumno...' : 'Buscar alumno por nombre...'" class="w-full p-4 pl-12 glass rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none font-medium">
                             <i class="fa-solid fa-search absolute left-5 top-5 text-slate-400"></i>
                         </div>
 
                         <!-- Vista Lista de Alumnos (Activos / Archivados) -->
-                        <div x-show="archiveFilter !== 'families'" class="glass rounded-3xl p-3 md:p-5 shadow-xl border border-white/50">
+                        <div x-show="archiveFilter !== 'families'"
+                             x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-200"
+                             x-transition:enter-start="opacity-0 translate-y-2"
+                             x-transition:enter-end="opacity-100 translate-y-0"
+                             class="glass rounded-3xl p-3 md:p-5 shadow-xl border border-white/50">
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                                 <template x-for="student in filteredStudents" :key="student.id">
                                     <div @click="openStudentProfile(student)" 
@@ -514,7 +647,11 @@
                         </div>
 
                         <!-- Vista Grupos Familiares Consolidados -->
-                        <div x-show="archiveFilter === 'families'" class="space-y-4">
+                        <div x-show="archiveFilter === 'families'"
+                             x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-200"
+                             x-transition:enter-start="opacity-0 translate-y-2"
+                             x-transition:enter-end="opacity-100 translate-y-0"
+                             class="space-y-4">
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <template x-for="group in familyGroups" :key="group.id">
                                     <div class="glass rounded-3xl p-5 shadow-xl border border-white/50 space-y-4">
@@ -586,15 +723,34 @@
                                 <p class="text-xs mt-1">Asigná el mismo "Grupo Familiar" en la ficha de los hermanos para agruparlos acá.</p>
                             </div>
                         </div>
+                        </div>
                     </div>
 
                     <!-- ===== ATTENDANCE ===== -->
                     <div x-show="view === 'attendance'" 
-                         x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
-                         x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
-                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                         class="page-enter" x-cloak>
-                        <p class="text-sm text-slate-500 mb-6">Tocá el nombre del alumno para marcarlo como presente. Los alumnos ya registrados no aparecerán en la lista de hoy.</p>
+                         class="fluent-page-enter" x-cloak>
+                        <!-- Skeleton Asistencia -->
+                        <div x-show="isInitialDataLoading" class="space-y-4" aria-busy="true" aria-label="Cargando asistencia">
+                            <div class="h-4 w-72 max-w-full rounded-full skeleton-shimmer"></div>
+                            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                                <template x-for="i in 5" :key="'sk-att-' + i">
+                                    <div class="card-item rounded-xl p-4 border flex items-center gap-4">
+                                        <div class="w-6 h-6 rounded-md shrink-0 skeleton-shimmer"></div>
+                                        <div class="space-y-2 flex-1 min-w-0">
+                                            <div class="h-4 w-3/4 rounded-full skeleton-shimmer"></div>
+                                            <div class="h-3 w-1/3 rounded-full skeleton-shimmer"></div>
+                                        </div>
+                                        <div class="h-5 w-16 rounded-full shrink-0 skeleton-shimmer"></div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <div x-show="!isInitialDataLoading"
+                             x-transition:enter="transition-opacity duration-300"
+                             x-transition:enter-start="opacity-0"
+                             x-transition:enter-end="opacity-100">
+                        <p class="text-sm text-slate-500 mb-6 fluent-stagger-item" style="--stagger-idx: 0">Tocá el nombre del alumno para marcarlo como presente. Los alumnos ya registrados no aparecerán en la lista de hoy.</p>
                         
                         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                             <template x-for="student in studentsForAttendance" :key="student.id">
@@ -635,16 +791,35 @@
                         <div x-show="students.length === 0" class="text-center py-10 card-item rounded-2xl mt-4 text-slate-500">
                             Aún no tenés alumnos para tomar asistencia.
                         </div>
+                        </div>
                     </div>
 
                     <!-- ===== HISTORY ===== -->
                     <div x-show="view === 'history'" 
-                         x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
-                         x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
-                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                         class="page-enter space-y-4" x-cloak>
+                         class="fluent-page-enter space-y-4" x-cloak>
+                        <!-- Skeleton Historial / Cobros -->
+                        <div x-show="isInitialDataLoading" class="space-y-3" aria-busy="true" aria-label="Cargando historial">
+                            <template x-for="i in 4" :key="'sk-hist-' + i">
+                                <div class="card-item p-4 rounded-2xl flex items-center justify-between gap-3 border border-white/40 dark:border-white/10">
+                                    <div class="flex items-center gap-3 flex-1 min-w-0">
+                                        <div class="w-11 h-11 rounded-2xl shrink-0 skeleton-shimmer"></div>
+                                        <div class="space-y-2 flex-1 max-w-[240px]">
+                                            <div class="h-4 w-3/4 rounded-full skeleton-shimmer"></div>
+                                            <div class="h-3 w-1/2 rounded-full skeleton-shimmer"></div>
+                                        </div>
+                                    </div>
+                                    <div class="h-6 w-24 rounded-xl shrink-0 skeleton-shimmer"></div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <div x-show="!isInitialDataLoading"
+                             x-transition:enter="transition-opacity duration-300"
+                             x-transition:enter-start="opacity-0"
+                             x-transition:enter-end="opacity-100"
+                             class="space-y-4">
                         <!-- Selector de Sub-pestañas: Cobros vs Asistencias -->
-                        <div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+                        <div class="flex flex-wrap items-center justify-between gap-3 mb-2 fluent-stagger-item" style="--stagger-idx: 0">
                             <div class="flex bg-slate-200/80 dark:bg-slate-900/90 border border-slate-300/40 dark:border-white/10 rounded-2xl p-1 gap-1">
                                 <button @click="historyTab = 'payments'"
                                         :class="historyTab === 'payments' ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-white font-black shadow-sm border border-slate-200/60 dark:border-white/10' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 font-bold'"
@@ -676,7 +851,11 @@
                         </div>
 
                         <!-- 1. SUB-VISTA: COBROS Y PAGOS (Efectivo / Transferencia, Fecha, Día) -->
-                        <div x-show="historyTab === 'payments'" class="space-y-3">
+                        <div x-show="historyTab === 'payments'"
+                             x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-200"
+                             x-transition:enter-start="opacity-0 translate-y-2"
+                             x-transition:enter-end="opacity-100 translate-y-0"
+                             class="space-y-3">
                             <template x-for="tx in paymentHistory" :key="tx.id || tx.timestamp">
                                 <div class="card-item p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 floating-card border border-white/40 dark:border-white/10"
                                      :class="tx.voided ? 'opacity-65 bg-red-500/5 border-red-300/30' : ''">
@@ -736,7 +915,11 @@
                         </div>
 
                         <!-- 2. SUB-VISTA: CLASES Y ASISTENCIAS -->
-                        <div x-show="historyTab === 'classes'" class="space-y-4">
+                        <div x-show="historyTab === 'classes'"
+                             x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-200"
+                             x-transition:enter-start="opacity-0 translate-y-2"
+                             x-transition:enter-end="opacity-100 translate-y-0"
+                             class="space-y-4">
                             <template x-for="month in historyData" :key="month.id">
                                 <div class="card-item rounded-2xl overflow-hidden border border-slate-200/60 dark:border-white/10">
                                     <button @click="month.open = !month.open" 
@@ -799,15 +982,35 @@
                                 Aún no guardaste ninguna asistencia.
                             </div>
                         </div>
+                        </div>
                     </div>
 
                     <!-- ===== EXAMS ===== -->
                     <div x-show="view === 'exams'" 
-                         x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
-                         x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
-                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                         class="page-enter" x-cloak>
-                         <div class="glass-indigo text-white p-6 rounded-3xl mb-6 flex justify-between items-center">
+                         class="fluent-page-enter" x-cloak>
+                        <!-- Skeleton Exámenes -->
+                        <div x-show="isInitialDataLoading" class="grid grid-cols-1 md:grid-cols-2 gap-4" aria-busy="true" aria-label="Cargando exámenes">
+                            <template x-for="i in 4" :key="'sk-exam-' + i">
+                                <div class="card-item p-4 rounded-2xl space-y-3">
+                                    <div class="flex items-center justify-between gap-3">
+                                        <div class="h-4 w-36 rounded-full skeleton-shimmer"></div>
+                                        <div class="h-5 w-16 rounded-full skeleton-shimmer"></div>
+                                    </div>
+                                    <div class="h-2.5 w-full rounded-full skeleton-shimmer"></div>
+                                    <div class="flex items-center justify-between gap-2 pt-1">
+                                        <div class="h-6 w-28 rounded-full skeleton-shimmer"></div>
+                                        <div class="h-3.5 w-24 rounded-full skeleton-shimmer"></div>
+                                    </div>
+                                    <div class="h-10 w-full rounded-lg skeleton-shimmer"></div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <div x-show="!isInitialDataLoading"
+                             x-transition:enter="transition-opacity duration-300"
+                             x-transition:enter-start="opacity-0"
+                             x-transition:enter-end="opacity-100">
+                         <div class="glass-indigo text-white p-6 rounded-3xl mb-6 flex justify-between items-center fluent-stagger-item" style="--stagger-idx: 0">
                             <div>
                                 <h2 class="text-2xl font-bold">Proyección</h2>
                                 <p class="text-indigo-200 text-sm">Próxima mesa: <span x-text="formatExamDate(getUpcomingExamDate())"></span></p>
@@ -819,7 +1022,8 @@
                         </div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <template x-for="item in examList" :key="item.id">
-                                <div class="card-item p-4 rounded-2xl floating-card space-y-3">
+                                <div class="card-item p-4 rounded-2xl floating-card space-y-3 transition-all duration-300"
+                                     :class="recentlyPaidStudentId === item.id ? 'paid-row-bounce ring-2 ring-emerald-400/70 bg-emerald-50/70 dark:bg-emerald-950/30' : ''">
                                     <div class="flex items-center justify-between gap-3">
                                         <p class="font-bold text-slate-800 truncate" x-text="item.name"></p>
                                         <template x-if="item.exam_paid">
@@ -859,7 +1063,7 @@
                                               x-text="item.eligibility.attendedClasses + '/' + item.eligibility.requiredClasses + ' clases · ' + item.eligibility.monthsInRank + '/' + item.eligibility.requiredMonths + ' meses'"></span>
                                     </div>
                                     <div class="pt-1">
-                                        <button x-show="!item.exam_paid" @click="openExamPayment(students.find(s => s.id === item.id))" class="w-full py-2.5 bg-indigo-600 text-white rounded-lg font-bold text-sm hover:bg-indigo-700 transition">
+                                        <button x-show="!item.exam_paid" @click="openExamPayment(students.find(s => s.id === item.id))" class="w-full py-2.5 bg-indigo-600 text-white rounded-lg font-bold text-sm hover:bg-indigo-700 transition-all duration-200 active:scale-[0.90]">
                                             Registrar pago
                                         </button>
                                         <button x-show="item.exam_paid" @click="cancelExamPay(students.find(s => s.id === item.id))" class="w-full py-2.5 bg-red-50 text-red-700 border border-red-100 rounded-lg font-bold text-sm hover:bg-red-100 transition">
@@ -868,6 +1072,7 @@
                                     </div>
                                 </div>
                             </template>
+                        </div>
                         </div>
                     </div>
                 </div>
@@ -882,16 +1087,18 @@
                  x-transition:leave="transition ease-in duration-250 transform"
                  x-transition:leave-start="translate-y-0 opacity-100"
                  x-transition:leave-end="translate-y-24 opacity-0"
-                 class="md:hidden nav-pill glass flex justify-around py-3 px-4 z-40">
+                 class="md:hidden nav-pill glass grid grid-cols-5 p-2 z-40">
+                <div class="pointer-events-none absolute top-2 bottom-2 left-2 rounded-full bg-indigo-500/15 dark:bg-indigo-400/20 border border-indigo-400/25 shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.35,0.64,1)]"
+                     :style="`width: calc((100% - 16px) / ${menu.length}); transform: translateX(calc(${Math.max(0, menu.findIndex(m => m.id === view))} * 100%));`"></div>
                 <template x-for="item in menu" :key="item.id">
                     <button @click="view = item.id"
                             :class="view === item.id ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'"
-                            class="flex flex-col items-center gap-1 transition-all duration-200 relative px-3 py-1">
-                        <div class="w-10 h-10 flex items-center justify-center rounded-2xl transition-all duration-200">
+                            class="relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 transition-transform duration-150 active:scale-[0.92]">
+                        <div class="w-10 h-10 flex items-center justify-center rounded-2xl">
                             <i :class="item.icon + ' text-xl'"></i>
                         </div>
                         <span x-show="item.id === 'attendance'" class="text-[9px] font-bold">Asist.</span>
-                        <span x-show="item.id === 'dashboard' && students.some(s=>s.debt > 0)" class="absolute top-0 right-1 bg-red-500 w-2.5 h-2.5 rounded-full"></span>
+                        <span x-show="item.id === 'dashboard' && getTotalDojoDebt() > 0" class="absolute top-1 right-2 bg-red-500 w-2.5 h-2.5 rounded-full animate-pulse shadow-sm"></span>
                     </button>
                 </template>
             </nav>
@@ -970,50 +1177,70 @@
             <div class="p-3.5 sm:p-5 md:p-6 max-w-4xl mx-auto w-full flex-1 overflow-y-auto space-y-4 sm:space-y-6 pb-24 md:pb-8">
                 
                 <!-- Selector de Vistas en Desktop (Oculto en móvil) -->
-                <div class="hidden md:flex glass p-1.5 rounded-2xl max-w-lg mx-auto shadow-sm">
-                    <button @click="studentView = 'status'" :class="studentView === 'status' ? 'bg-indigo-600 text-white shadow-md font-bold' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white font-semibold'" class="flex-1 py-2.5 text-xs rounded-xl transition flex items-center justify-center gap-2">
+                <div class="hidden md:grid grid-cols-4 relative glass p-1.5 rounded-2xl max-w-lg mx-auto shadow-sm">
+                    <div class="pointer-events-none absolute top-1.5 bottom-1.5 left-1.5 rounded-xl bg-indigo-600 shadow-md transition-all duration-300 ease-[cubic-bezier(0.34,1.35,0.64,1)]"
+                         :style="`width: calc((100% - 12px) / 4); transform: translateX(calc(${Math.max(0, ['status','exam','attendance','schedule'].indexOf(studentView))} * 100%));`"></div>
+                    <button @click="studentView = 'status'" :class="studentView === 'status' ? 'text-white font-bold' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white font-semibold'" class="relative z-10 py-2.5 text-xs rounded-xl transition-transform duration-150 active:scale-[0.97] flex items-center justify-center gap-2">
                         <i class="fa-solid fa-wallet"></i> Mi Cuota
+                        <span x-show="calcStudentDebt(linkedStudent?.id) > 0" class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
                     </button>
-                    <button @click="studentView = 'exam'" :class="studentView === 'exam' ? 'bg-indigo-600 text-white shadow-md font-bold' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white font-semibold'" class="flex-1 py-2.5 text-xs rounded-xl transition flex items-center justify-center gap-2">
+                    <button @click="studentView = 'exam'" :class="studentView === 'exam' ? 'text-white font-bold' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white font-semibold'" class="relative z-10 py-2.5 text-xs rounded-xl transition-transform duration-150 active:scale-[0.97] flex items-center justify-center gap-2">
                         <i class="fa-solid fa-graduation-cap"></i> Examen
                     </button>
-                    <button @click="studentView = 'attendance'" :class="studentView === 'attendance' ? 'bg-indigo-600 text-white shadow-md font-bold' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white font-semibold'" class="flex-1 py-2.5 text-xs rounded-xl transition flex items-center justify-center gap-2">
+                    <button @click="studentView = 'attendance'" :class="studentView === 'attendance' ? 'text-white font-bold' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white font-semibold'" class="relative z-10 py-2.5 text-xs rounded-xl transition-transform duration-150 active:scale-[0.97] flex items-center justify-center gap-2">
                         <i class="fa-solid fa-clipboard-check"></i> Asistencia
                     </button>
-                    <button @click="studentView = 'schedule'" :class="studentView === 'schedule' ? 'bg-indigo-600 text-white shadow-md font-bold' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white font-semibold'" class="flex-1 py-2.5 text-xs rounded-xl transition flex items-center justify-center gap-2">
+                    <button @click="studentView = 'schedule'" :class="studentView === 'schedule' ? 'text-white font-bold' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white font-semibold'" class="relative z-10 py-2.5 text-xs rounded-xl transition-transform duration-150 active:scale-[0.97] flex items-center justify-center gap-2">
                         <i class="fa-solid fa-clock"></i> Horarios
                     </button>
                 </div>
 
-                <!-- ===== PANTALLA DE CARGA (mientras se verifica sesión) ===== -->
+                <!-- ===== PANTALLA DE CARGA SKELETON (Portal del Alumno) ===== -->
                 <div x-show="studentPortalLoading"
-                     x-transition:leave="transition ease-in duration-300"
-                     x-transition:leave-start="opacity-100 scale-100"
-                     x-transition:leave-end="opacity-0 scale-95"
-                     class="flex flex-col items-center justify-center min-h-[60vh] gap-6">
-
-                    <!-- Logo con pulso -->
-                    <div class="relative flex items-center justify-center">
-                        <!-- Anillos pulsantes -->
-                        <span class="absolute w-28 h-28 rounded-full bg-indigo-500/10 animate-ping" style="animation-duration:1.8s"></span>
-                        <span class="absolute w-20 h-20 rounded-full bg-indigo-500/15 animate-ping" style="animation-duration:1.3s; animation-delay:0.3s"></span>
-                        <!-- Círculo central -->
-                        <div class="relative w-20 h-20 rounded-full flex items-center justify-center shadow-2xl"
-                             style="background:linear-gradient(135deg,#6366f1 0%,#4f46e5 100%); box-shadow:0 16px 48px rgba(99,102,241,0.45)">
-                            <i class="fa-solid fa-person-walking text-white text-3xl" style="transform:scaleX(-1)"></i>
+                     x-transition:leave="transition-opacity ease-in duration-300"
+                     x-transition:leave-start="opacity-100"
+                     x-transition:leave-end="opacity-0"
+                     class="space-y-4 sm:space-y-5" aria-busy="true" aria-label="Cargando portal del alumno">
+                    <!-- Silueta tarjeta estado de cuota del alumno -->
+                    <div class="glass p-6 md:p-8 rounded-3xl shadow-xl space-y-4">
+                        <div class="h-6 w-40 rounded-full skeleton-shimmer"></div>
+                        <div class="h-10 w-48 rounded-2xl skeleton-shimmer"></div>
+                        <div class="space-y-2 max-w-md">
+                            <div class="h-3 w-full rounded-full skeleton-shimmer"></div>
+                            <div class="h-3 w-2/3 rounded-full skeleton-shimmer"></div>
                         </div>
                     </div>
 
-                    <!-- Texto -->
-                    <div class="text-center">
-                        <p class="text-base font-extrabold text-slate-800 dark:text-white">Cargando tu perfil...</p>
-                        <p class="text-xs text-slate-400 mt-1">Verificando tu cuenta</p>
+                    <!-- Silueta contador de asistencias -->
+                    <div class="glass p-6 rounded-3xl shadow-xl flex items-center justify-between gap-4">
+                        <div class="space-y-2.5 flex-1">
+                            <div class="h-3 w-36 rounded-full skeleton-shimmer"></div>
+                            <div class="h-9 w-32 rounded-xl skeleton-shimmer"></div>
+                        </div>
+                        <div class="w-16 h-16 rounded-2xl shrink-0 skeleton-shimmer"></div>
                     </div>
 
-                    <!-- Barra de progreso animada -->
-                    <div class="w-48 h-1 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
-                        <div class="h-full bg-indigo-500 rounded-full animate-pulse"
-                             style="width:70%; animation-duration:1.2s"></div>
+                    <!-- Silueta 3 filas de historial de pagos -->
+                    <div class="card-item rounded-3xl p-5 shadow-lg space-y-3">
+                        <div class="flex items-center justify-between mb-1">
+                            <div class="h-4 w-36 rounded-full skeleton-shimmer"></div>
+                            <div class="h-3 w-20 rounded-full skeleton-shimmer"></div>
+                        </div>
+                        <template x-for="i in 3" :key="'sk-stu-pay-' + i">
+                            <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl border border-slate-200/50 dark:border-white/10">
+                                <div class="flex items-center gap-3 flex-1 min-w-0">
+                                    <div class="w-3 h-3 rounded-full shrink-0 skeleton-shimmer"></div>
+                                    <div class="space-y-1.5 flex-1 max-w-[180px]">
+                                        <div class="h-3.5 w-3/4 rounded-full skeleton-shimmer"></div>
+                                        <div class="h-2.5 w-1/2 rounded-full skeleton-shimmer"></div>
+                                    </div>
+                                </div>
+                                <div class="space-y-1.5 text-right shrink-0">
+                                    <div class="h-3.5 w-20 rounded-full skeleton-shimmer"></div>
+                                    <div class="h-2.5 w-14 ml-auto rounded-full skeleton-shimmer"></div>
+                                </div>
+                            </div>
+                        </template>
                     </div>
                 </div>
 
@@ -1053,27 +1280,30 @@
                     <p class="text-[11px] text-slate-400 font-mono mt-4" x-text="'Sesión: ' + (user ? user.email : '')"></p>
                 </div>
 
+                <!-- Contenedor interno del Portal (entrada suave al finalizar carga) -->
+                <div x-show="!studentPortalLoading"
+                     x-transition:enter="transition-opacity duration-300"
+                     x-transition:enter-start="opacity-0"
+                     x-transition:enter-end="opacity-100"
+                     class="space-y-4 sm:space-y-6">
                 <!-- 1. VISTA: MI CUOTA / ESTADO DE CUENTA -->
-                <div x-show="linkedStudent && !studentPortalLoading && studentView === 'status'" 
-                     x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
-                     x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
-                     x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                     class="space-y-3.5 sm:space-y-5 page-enter">
+                <div x-show="linkedStudent && studentView === 'status'" 
+                     class="space-y-3.5 sm:space-y-5 fluent-page-enter">
                     
                     <!-- Tarjetas de Métricas Resumen -->
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div class="glass p-5 rounded-2xl floating-card">
+                        <div class="glass p-5 rounded-2xl floating-card fluent-stagger-item" style="--stagger-idx: 0">
                             <p class="text-xs font-bold uppercase tracking-wider"
                                :class="calcStudentDebt(linkedStudent?.id) > 0 ? 'text-red-500' : (getStudentCredit(linkedStudent?.id) > 0 ? 'text-sky-600 dark:text-sky-400' : 'text-green-600')"
                                x-text="getStudentCredit(linkedStudent?.id) > 0 ? 'Saldo a favor' : 'Mi Estado'"></p>
                             <p class="text-2xl font-black mt-1 text-slate-800 dark:text-white"
                                x-text="calcStudentDebt(linkedStudent?.id) > 0 ? formatMoney(calcStudentDebt(linkedStudent?.id)) : (getStudentCredit(linkedStudent?.id) > 0 ? formatMoney(getStudentCredit(linkedStudent?.id)) : 'Al día')"></p>
                         </div>
-                        <div class="glass p-5 rounded-2xl floating-card">
+                        <div class="glass p-5 rounded-2xl floating-card fluent-stagger-item" style="--stagger-idx: 1">
                             <p class="text-xs font-bold uppercase tracking-wider text-indigo-500">Cuota Hoy</p>
                             <p class="text-2xl font-black mt-1 text-indigo-600 dark:text-indigo-400" x-text="formatMoney(getCurrentTierAmount(linkedStudent))"></p>
                         </div>
-                        <div class="glass-indigo text-white p-5 rounded-2xl floating-card cursor-pointer" @click="studentView='exam'">
+                        <div class="glass-indigo text-white p-5 rounded-2xl floating-card cursor-pointer fluent-stagger-item" style="--stagger-idx: 2" @click="studentView='exam'">
                             <p class="text-xs font-bold uppercase tracking-wider text-indigo-200">Próximo Examen</p>
                             <p class="text-lg font-bold mt-1" x-text="formatExamDate(getUpcomingExamDate())"></p>
                             <p class="text-xs text-indigo-200 mt-1">Faltan <span class="font-bold text-white" x-text="countSaturdays(getUpcomingExamDate())"></span> Sábados</p>
@@ -1081,7 +1311,7 @@
                     </div>
 
                     <!-- Tarjeta Principal de Pago / Estado -->
-                    <div class="glass p-6 md:p-8 rounded-3xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
+                    <div class="glass p-6 md:p-8 rounded-3xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 fluent-stagger-item" style="--stagger-idx: 3">
                         <div class="space-y-2 text-center md:text-left">
                             <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold"
                                  :class="calcStudentDebt(linkedStudent?.id) > 0 ? 'bg-red-500/15 text-red-600' : (getStudentCredit(linkedStudent?.id) > 0 ? 'bg-sky-500/15 text-sky-600 dark:text-sky-400' : 'bg-green-500/15 text-green-600')">
@@ -1206,12 +1436,9 @@
                 </div>
 
                 <!-- 2. VISTA: EXAMEN -->
-                <div x-show="linkedStudent && !studentPortalLoading && studentView === 'exam'" 
-                     x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
-                     x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
-                     x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                     class="space-y-5 page-enter">
-                    <div class="glass-indigo text-white p-6 md:p-8 rounded-3xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
+                <div x-show="linkedStudent && studentView === 'exam'" 
+                     class="space-y-5 fluent-page-enter">
+                    <div class="glass-indigo text-white p-6 md:p-8 rounded-3xl shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 fluent-stagger-item" style="--stagger-idx: 0">
                         <div>
                             <span class="bg-white/20 text-white text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider">Próxima Mesa de Examen</span>
                             <h2 class="text-3xl md:text-4xl font-black mt-2" x-text="formatExamDate(getUpcomingExamDate())"></h2>
@@ -1223,7 +1450,7 @@
                         </div>
                     </div>
 
-                    <div class="card-item p-6 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4">
+                    <div class="card-item p-6 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 fluent-stagger-item" style="--stagger-idx: 1">
                         <div>
                             <p class="text-xs font-bold uppercase text-slate-400">Derecho a Examen</p>
                             <p class="text-2xl font-black text-slate-800 dark:text-white mt-1" x-text="linkedStudent?.exam_paid ? 'Abonado ✓' : formatMoney(getExamFeeForStudent(linkedStudent))"></p>
@@ -1242,12 +1469,9 @@
                 </div>
 
                 <!-- 3. VISTA: ASISTENCIA -->
-                <div x-show="linkedStudent && !studentPortalLoading && studentView === 'attendance'" 
-                     x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
-                     x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
-                     x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                     class="space-y-5 page-enter">
-                    <div class="glass p-6 rounded-3xl shadow-xl flex items-center justify-between">
+                <div x-show="linkedStudent && studentView === 'attendance'" 
+                     class="space-y-5 fluent-page-enter">
+                    <div class="glass p-6 rounded-3xl shadow-xl flex items-center justify-between fluent-stagger-item" style="--stagger-idx: 0">
                         <div>
                             <p class="text-xs font-bold uppercase tracking-wider text-slate-400">Total de Asistencias</p>
                             <h2 class="text-3xl md:text-4xl font-black text-slate-900 dark:text-white mt-1" x-text="studentAttendanceDates.length + ' clases'"></h2>
@@ -1279,12 +1503,9 @@
                 </div>
 
                 <!-- 4. VISTA: HORARIOS -->
-                <div x-show="!studentPortalLoading && studentView === 'schedule'" 
-                     x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-400"
-                     x-transition:enter-start="opacity-0 translate-y-7 scale-[0.98]"
-                     x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                     class="space-y-5 page-enter">
-                    <div class="glass p-6 rounded-3xl shadow-xl mb-4">
+                <div x-show="studentView === 'schedule'" 
+                     class="space-y-5 fluent-page-enter">
+                    <div class="glass p-6 rounded-3xl shadow-xl mb-4 fluent-stagger-item" style="--stagger-idx: 0">
                         <h2 class="text-2xl font-black text-slate-900 dark:text-white mb-1">Días y Horarios de Clase</h2>
                         <p class="text-xs text-slate-500 dark:text-slate-400">Horarios oficiales Chang Moo Kwan</p>
                     </div>
@@ -1302,6 +1523,7 @@
                         </template>
                     </div>
                 </div>
+                </div>
             </div>
 
             <!-- NAV MOBILE FLOTANTE DEL ALUMNO (Píldora Liquid Glass idéntica al Admin) -->
@@ -1312,36 +1534,38 @@
                  x-transition:leave="transition ease-in duration-250 transform"
                  x-transition:leave-start="translate-y-0 opacity-100"
                  x-transition:leave-end="translate-y-24 opacity-0"
-                 class="md:hidden nav-pill glass flex justify-around py-3 px-4 z-40">
+                 class="md:hidden nav-pill glass grid grid-cols-4 p-2 z-40">
+                <div class="pointer-events-none absolute top-2 bottom-2 left-2 rounded-full bg-indigo-500/15 dark:bg-indigo-400/20 border border-indigo-400/25 shadow-sm transition-all duration-300 ease-[cubic-bezier(0.34,1.35,0.64,1)]"
+                     :style="`width: calc((100% - 16px) / 4); transform: translateX(calc(${Math.max(0, ['status','exam','attendance','schedule'].indexOf(studentView))} * 100%));`"></div>
                 <button @click="studentView = 'status'"
-                        :class="studentView === 'status' ? 'text-indigo-600 dark:text-indigo-400 font-bold scale-105' : 'text-slate-400'"
-                        class="flex flex-col items-center gap-1 transition-all duration-200 relative px-3 py-1">
-                    <div class="w-10 h-10 flex items-center justify-center rounded-2xl transition-all duration-200">
+                        :class="studentView === 'status' ? 'text-indigo-600 dark:text-indigo-400 font-bold' : 'text-slate-400'"
+                        class="relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 transition-transform duration-150 active:scale-[0.92]">
+                    <div class="w-10 h-10 flex items-center justify-center rounded-2xl">
                         <i class="fa-solid fa-wallet text-xl"></i>
                     </div>
                     <span class="text-[9px] font-bold">Cuota</span>
-                    <span x-show="calcStudentDebt(linkedStudent?.id) > 0" class="absolute top-0 right-1 bg-red-500 w-2.5 h-2.5 rounded-full shadow-sm"></span>
+                    <span x-show="calcStudentDebt(linkedStudent?.id) > 0" class="absolute top-1 right-3 bg-red-500 w-2.5 h-2.5 rounded-full animate-pulse shadow-sm"></span>
                 </button>
                 <button @click="studentView = 'exam'"
-                        :class="studentView === 'exam' ? 'text-indigo-600 dark:text-indigo-400 font-bold scale-105' : 'text-slate-400'"
-                        class="flex flex-col items-center gap-1 transition-all duration-200 relative px-3 py-1">
-                    <div class="w-10 h-10 flex items-center justify-center rounded-2xl transition-all duration-200">
+                        :class="studentView === 'exam' ? 'text-indigo-600 dark:text-indigo-400 font-bold' : 'text-slate-400'"
+                        class="relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 transition-transform duration-150 active:scale-[0.92]">
+                    <div class="w-10 h-10 flex items-center justify-center rounded-2xl">
                         <i class="fa-solid fa-graduation-cap text-xl"></i>
                     </div>
                     <span class="text-[9px] font-bold">Examen</span>
                 </button>
                 <button @click="studentView = 'attendance'"
-                        :class="studentView === 'attendance' ? 'text-indigo-600 dark:text-indigo-400 font-bold scale-105' : 'text-slate-400'"
-                        class="flex flex-col items-center gap-1 transition-all duration-200 relative px-3 py-1">
-                    <div class="w-10 h-10 flex items-center justify-center rounded-2xl transition-all duration-200">
+                        :class="studentView === 'attendance' ? 'text-indigo-600 dark:text-indigo-400 font-bold' : 'text-slate-400'"
+                        class="relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 transition-transform duration-150 active:scale-[0.92]">
+                    <div class="w-10 h-10 flex items-center justify-center rounded-2xl">
                         <i class="fa-solid fa-clipboard-check text-xl"></i>
                     </div>
                     <span class="text-[9px] font-bold">Asist.</span>
                 </button>
                 <button @click="studentView = 'schedule'"
-                        :class="studentView === 'schedule' ? 'text-indigo-600 dark:text-indigo-400 font-bold scale-105' : 'text-slate-400'"
-                        class="flex flex-col items-center gap-1 transition-all duration-200 relative px-3 py-1">
-                    <div class="w-10 h-10 flex items-center justify-center rounded-2xl transition-all duration-200">
+                        :class="studentView === 'schedule' ? 'text-indigo-600 dark:text-indigo-400 font-bold' : 'text-slate-400'"
+                        class="relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 transition-transform duration-150 active:scale-[0.92]">
+                    <div class="w-10 h-10 flex items-center justify-center rounded-2xl">
                         <i class="fa-solid fa-clock text-xl"></i>
                     </div>
                     <span class="text-[9px] font-bold">Horarios</span>
@@ -1424,7 +1648,7 @@
                             <button x-show="!isAnnualFeePaid(activeStudent)"
                                     type="button"
                                     @click="openAnnualFeeModal(activeStudent)"
-                                    class="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-[11px] font-bold hover:bg-indigo-600 transition active:scale-95 shrink-0">
+                                    class="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-[11px] font-bold hover:bg-indigo-600 transition-all duration-200 active:scale-[0.90] shrink-0">
                                 Cobrar
                             </button>
                         </div>
@@ -1480,7 +1704,7 @@
                                 <p class="text-red-500 font-bold text-xs uppercase">Deuda pendiente</p>
                                 <p class="text-2xl font-black text-red-900" x-text="formatMoney(calcStudentDebt(activeStudent?.id))"></p>
                             </div>
-                            <button @click="openPaymentModal(activeStudent)" class="px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-bold active:scale-95 transition">Cobrar</button>
+                            <button @click="openPaymentModal(activeStudent)" class="px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-bold transition-all duration-200 active:scale-[0.90]">Cobrar</button>
                         </div>
                         <!-- Desglose mensual -->
                         <div class="space-y-1.5 mt-2">
@@ -1511,7 +1735,7 @@
                                 <p class="text-sky-600 font-bold text-xs uppercase">Saldo a favor</p>
                                 <p class="text-2xl font-black text-sky-900 dark:text-sky-300" x-text="formatMoney(getStudentCredit(activeStudent?.id))"></p>
                             </div>
-                            <button @click="openPaymentModal(activeStudent)" class="px-4 py-2 bg-sky-600 text-white rounded-lg text-xs font-bold active:scale-95 transition">Adelantar</button>
+                            <button @click="openPaymentModal(activeStudent)" class="px-4 py-2 bg-sky-600 text-white rounded-lg text-xs font-bold transition-all duration-200 active:scale-[0.90]">Adelantar</button>
                         </div>
                         <a x-show="activeStudent?.phone" 
                            :href="buildWhatsAppDebtUrl(activeStudent)" 
@@ -1525,7 +1749,7 @@
                             <i class="fa-solid fa-circle-check"></i>
                             <span class="font-bold text-sm">Cuota al día</span>
                         </div>
-                        <button @click="openPaymentModal(activeStudent)" class="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold active:scale-95 transition">Adelantar</button>
+                        <button @click="openPaymentModal(activeStudent)" class="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold transition-all duration-200 active:scale-[0.90]">Adelantar</button>
                     </div>
 
                     <!-- Botón de Archivar / Desarchivar -->
@@ -1708,23 +1932,23 @@
 
         <!-- ===== MODAL: PAGO DE EXAMEN ===== -->
         <div x-show="showExamModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 pt-16 pb-24 md:p-4 overflow-y-auto">
-            <div class="fixed inset-0 z-40 modal-backdrop-base cursor-pointer" 
+            <div class="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-md cursor-pointer" 
                  @click="showExamModal = false"
                  x-show="showExamModal"
-                 x-transition:enter="backdrop-enter"
-                 x-transition:enter-start="backdrop-enter-start"
-                 x-transition:enter-end="backdrop-enter-end"
-                 x-transition:leave="backdrop-leave"
-                 x-transition:leave-start="backdrop-leave-start"
-                 x-transition:leave-end="backdrop-leave-end"></div>
+                 x-transition:enter="transition-opacity duration-[220ms] ease-[cubic-bezier(0.1,0.9,0.2,1)]"
+                 x-transition:enter-start="opacity-0"
+                 x-transition:enter-end="opacity-100"
+                 x-transition:leave="transition-opacity duration-[160ms] ease-[cubic-bezier(0.7,0,1,0.5)]"
+                 x-transition:leave-start="opacity-100"
+                 x-transition:leave-end="opacity-0"></div>
             <div class="glass-heavy rounded-[2rem] w-full max-w-sm shadow-2xl relative z-50 overflow-hidden p-6 pb-6 text-center max-h-[75vh] md:max-h-[85vh] my-auto overflow-y-auto"
                  x-show="showExamModal"
-                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
-                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter="transition-all duration-300 ease-[cubic-bezier(0.22,1.3,0.36,1)]"
+                 x-transition:enter-start="opacity-0 scale-[0.88] translate-y-6"
                  x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-                 x-transition:leave="transition ease-in duration-150"
-                 x-transition:leave-start="opacity-100 scale-100"
-                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
+                 x-transition:leave="transition-all duration-150 ease-[cubic-bezier(0.7,0,1,0.5)]"
+                 x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave-end="opacity-0 scale-[0.92] translate-y-4">
                 <div class="w-16 h-16 bg-indigo-500/15 text-indigo-600 rounded-full flex items-center justify-center text-3xl mx-auto mb-4">
                     <i class="fa-solid fa-file-invoice-dollar"></i>
                 </div>
@@ -1760,30 +1984,33 @@
 
                 <div class="grid grid-cols-2 gap-3 mt-6">
                     <button @click="showExamModal = false" class="py-3 bg-white/40 text-slate-600 border border-white/40 rounded-xl font-bold hover:bg-white/60 transition">Cancelar</button>
-                    <button @click="confirmExamPayment()" :disabled="savingExam" class="py-3 bg-indigo-600 text-white rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition disabled:opacity-50 disabled:cursor-not-allowed">Confirmar</button>
+                    <button @click="confirmExamPayment()" :disabled="savingExam" class="py-3 bg-indigo-600 text-white rounded-xl font-bold shadow-lg hover:bg-indigo-700 transition-colors duration-200 active:scale-[0.94] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center">
+                        <i class="fa-solid fa-spinner fa-spin mr-1.5" x-show="savingExam"></i>
+                        <span x-text="savingExam ? 'Guardando...' : 'Confirmar'"></span>
+                    </button>
                 </div>
             </div>
         </div>
 
         <!-- ===== MODAL: COBRO DE MATRÍCULA / LIBRETA ANUAL ===== -->
         <div x-show="showAnnualFeeModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 pt-16 pb-24 md:p-4 overflow-y-auto">
-            <div class="fixed inset-0 z-40 modal-backdrop-base cursor-pointer"
+            <div class="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-md cursor-pointer"
                  @click="showAnnualFeeModal = false"
                  x-show="showAnnualFeeModal"
-                 x-transition:enter="backdrop-enter"
-                 x-transition:enter-start="backdrop-enter-start"
-                 x-transition:enter-end="backdrop-enter-end"
-                 x-transition:leave="backdrop-leave"
-                 x-transition:leave-start="backdrop-leave-start"
-                 x-transition:leave-end="backdrop-leave-end"></div>
+                 x-transition:enter="transition-opacity duration-[220ms] ease-[cubic-bezier(0.1,0.9,0.2,1)]"
+                 x-transition:enter-start="opacity-0"
+                 x-transition:enter-end="opacity-100"
+                 x-transition:leave="transition-opacity duration-[160ms] ease-[cubic-bezier(0.7,0,1,0.5)]"
+                 x-transition:leave-start="opacity-100"
+                 x-transition:leave-end="opacity-0"></div>
             <div class="glass-heavy rounded-[2rem] w-full max-w-sm shadow-2xl relative z-50 overflow-hidden p-6 pb-6 text-center max-h-[75vh] md:max-h-[85vh] my-auto overflow-y-auto"
                  x-show="showAnnualFeeModal"
-                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
-                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter="transition-all duration-300 ease-[cubic-bezier(0.22,1.3,0.36,1)]"
+                 x-transition:enter-start="opacity-0 scale-[0.88] translate-y-6"
                  x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-                 x-transition:leave="transition ease-in duration-150"
-                 x-transition:leave-start="opacity-100 scale-100"
-                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
+                 x-transition:leave="transition-all duration-150 ease-[cubic-bezier(0.7,0,1,0.5)]"
+                 x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave-end="opacity-0 scale-[0.92] translate-y-4">
                 <div class="w-16 h-16 bg-emerald-500/15 text-emerald-600 rounded-full flex items-center justify-center text-3xl mx-auto mb-4">
                     <i class="fa-solid fa-book-open"></i>
                 </div>
@@ -1820,30 +2047,33 @@
 
                 <div class="grid grid-cols-2 gap-3 mt-6">
                     <button type="button" @click="showAnnualFeeModal = false" class="py-3 bg-white/40 text-slate-600 border border-white/40 rounded-xl font-bold hover:bg-white/60 transition">Cancelar</button>
-                    <button type="button" @click="confirmAnnualFeePayment()" :disabled="savingAnnualFee" class="py-3 bg-emerald-600 text-white rounded-xl font-bold shadow-lg hover:bg-emerald-700 transition disabled:opacity-50 disabled:cursor-not-allowed">Confirmar</button>
+                    <button type="button" @click="confirmAnnualFeePayment()" :disabled="savingAnnualFee" class="py-3 bg-emerald-600 text-white rounded-xl font-bold shadow-lg hover:bg-emerald-700 transition-colors duration-200 active:scale-[0.94] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center">
+                        <i class="fa-solid fa-spinner fa-spin mr-1.5" x-show="savingAnnualFee"></i>
+                        <span x-text="savingAnnualFee ? 'Guardando...' : 'Confirmar'"></span>
+                    </button>
                 </div>
             </div>
         </div>
 
         <!-- ===== MODAL: COBRO MENSUAL (NUEVO) ===== -->
         <div x-show="showPaymentModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 pt-16 pb-24 md:p-4 overflow-y-auto">
-            <div class="fixed inset-0 z-40 modal-backdrop-base cursor-pointer" 
+            <div class="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-md cursor-pointer" 
                  @click="showPaymentModal = false"
                  x-show="showPaymentModal"
-                 x-transition:enter="backdrop-enter"
-                 x-transition:enter-start="backdrop-enter-start"
-                 x-transition:enter-end="backdrop-enter-end"
-                 x-transition:leave="backdrop-leave"
-                 x-transition:leave-start="backdrop-leave-start"
-                 x-transition:leave-end="backdrop-leave-end"></div>
+                 x-transition:enter="transition-opacity duration-[220ms] ease-[cubic-bezier(0.1,0.9,0.2,1)]"
+                 x-transition:enter-start="opacity-0"
+                 x-transition:enter-end="opacity-100"
+                 x-transition:leave="transition-opacity duration-[160ms] ease-[cubic-bezier(0.7,0,1,0.5)]"
+                 x-transition:leave-start="opacity-100"
+                 x-transition:leave-end="opacity-0"></div>
             <div class="glass-heavy rounded-[2rem] w-full max-w-sm shadow-2xl relative z-50 overflow-hidden p-6 pb-6 text-center max-h-[75vh] md:max-h-[85vh] my-auto overflow-y-auto"
                  x-show="showPaymentModal"
-                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
-                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter="transition-all duration-300 ease-[cubic-bezier(0.22,1.3,0.36,1)]"
+                 x-transition:enter-start="opacity-0 scale-[0.88] translate-y-6"
                  x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-                 x-transition:leave="transition ease-in duration-150"
-                 x-transition:leave-start="opacity-100 scale-100"
-                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
+                 x-transition:leave="transition-all duration-150 ease-[cubic-bezier(0.7,0,1,0.5)]"
+                 x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave-end="opacity-0 scale-[0.92] translate-y-4">
                 <div class="w-16 h-16 bg-green-500/15 text-green-600 rounded-full flex items-center justify-center text-3xl mx-auto mb-4">
                     <i class="fa-solid fa-money-bill-wave"></i>
                 </div>
@@ -1897,31 +2127,34 @@
 
                 <div class="grid grid-cols-2 gap-3 mt-6">
                     <button @click="showPaymentModal = false" class="py-3 bg-white/40 text-slate-600 border border-white/40 rounded-xl font-bold hover:bg-white/60 transition">Cancelar</button>
-                    <button @click="confirmPayment()" :disabled="savingPayment" class="py-3 bg-green-600 text-white rounded-xl font-bold shadow-lg hover:bg-green-700 transition disabled:opacity-50 disabled:cursor-not-allowed">Confirmar</button>
+                    <button @click="confirmPayment()" :disabled="savingPayment" class="py-3 bg-green-600 text-white rounded-xl font-bold shadow-lg hover:bg-green-700 transition-colors duration-200 active:scale-[0.94] disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center">
+                        <i class="fa-solid fa-spinner fa-spin mr-1.5" x-show="savingPayment"></i>
+                        <span x-text="savingPayment ? 'Guardando...' : 'Confirmar'"></span>
+                    </button>
                 </div>
             </div>
         </div>
 
         <!-- ===== MODAL: COMPROBANTE DIGITAL DE PAGO ===== -->
         <div x-show="showReceiptModal && lastReceiptTx" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 pt-16 pb-24 md:p-4 overflow-y-auto">
-            <div class="fixed inset-0 z-40 modal-backdrop-base cursor-pointer"
+            <div class="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-md cursor-pointer"
                  @click="showReceiptModal = false"
                  x-show="showReceiptModal"
-                 x-transition:enter="backdrop-enter"
-                 x-transition:enter-start="backdrop-enter-start"
-                 x-transition:enter-end="backdrop-enter-end"
-                 x-transition:leave="backdrop-leave"
-                 x-transition:leave-start="backdrop-leave-start"
-                 x-transition:leave-end="backdrop-leave-end"></div>
+                 x-transition:enter="transition-opacity duration-[220ms] ease-[cubic-bezier(0.1,0.9,0.2,1)]"
+                 x-transition:enter-start="opacity-0"
+                 x-transition:enter-end="opacity-100"
+                 x-transition:leave="transition-opacity duration-[160ms] ease-[cubic-bezier(0.7,0,1,0.5)]"
+                 x-transition:leave-start="opacity-100"
+                 x-transition:leave-end="opacity-0"></div>
             <div class="glass-heavy rounded-[2rem] w-full max-w-sm shadow-2xl relative z-50 overflow-hidden p-6 text-center my-auto"
                  x-show="showReceiptModal"
-                 x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-350"
-                 x-transition:enter-start="opacity-0 scale-90 translate-y-5"
+                 x-transition:enter="transition-all duration-300 ease-[cubic-bezier(0.22,1.3,0.36,1)]"
+                 x-transition:enter-start="opacity-0 scale-[0.88] translate-y-6"
                  x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-                 x-transition:leave="transition ease-in duration-150"
-                 x-transition:leave-start="opacity-100 scale-100"
-                 x-transition:leave-end="opacity-0 scale-95 translate-y-3">
-                <div class="w-16 h-16 bg-green-500/15 text-green-600 rounded-full flex items-center justify-center text-3xl mx-auto mb-3">
+                 x-transition:leave="transition-all duration-150 ease-[cubic-bezier(0.7,0,1,0.5)]"
+                 x-transition:leave-start="opacity-100 scale-100 translate-y-0"
+                 x-transition:leave-end="opacity-0 scale-[0.92] translate-y-4">
+                <div class="w-16 h-16 bg-green-500/15 text-green-600 rounded-full flex items-center justify-center text-3xl mx-auto mb-3 receipt-check-pop">
                     <i class="fa-solid fa-circle-check"></i>
                 </div>
                 <h3 class="text-xl font-extrabold text-slate-800 dark:text-white">¡Pago Registrado!</h3>
@@ -2020,7 +2253,11 @@
                 </div>
                 
                 <!-- TAB 1: CUOTAS MENSUALES -->
-                <div x-show="settingsTab === 'tuition'" class="space-y-4">
+                <div x-show="settingsTab === 'tuition'"
+                     x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-200"
+                     x-transition:enter-start="opacity-0 translate-y-2"
+                     x-transition:enter-end="opacity-100 translate-y-0"
+                     class="space-y-4">
                     <p class="text-xs text-slate-500 dark:text-slate-400 mb-2">Configurá los valores de cuota mensual según el día de pago del alumno:</p>
                     <div class="bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800/40 rounded-2xl p-4">
                         <label class="text-xs font-bold text-green-700 dark:text-green-400 uppercase flex items-center gap-2">
@@ -2043,7 +2280,11 @@
                 </div>
 
                 <!-- TAB CONTACTO -->
-                <div x-show="settingsTab === 'contact'" class="space-y-4">
+                <div x-show="settingsTab === 'contact'"
+                     x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-200"
+                     x-transition:enter-start="opacity-0 translate-y-2"
+                     x-transition:enter-end="opacity-100 translate-y-0"
+                     class="space-y-4">
                     <p class="text-xs text-slate-500 dark:text-slate-400 mb-2">Configurá el número de WhatsApp de contacto del profesor:</p>
 
                     <div class="p-4 rounded-2xl bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800/40">
@@ -2059,7 +2300,11 @@
                 </div>
 
                 <!-- TAB 2: VALORES DE EXAMEN ESCALONADOS -->
-                <div x-show="settingsTab === 'exams'" class="space-y-4">
+                <div x-show="settingsTab === 'exams'"
+                     x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-200"
+                     x-transition:enter-start="opacity-0 translate-y-2"
+                     x-transition:enter-end="opacity-100 translate-y-0"
+                     class="space-y-4">
                     <p class="text-xs text-slate-500 dark:text-slate-400 mb-2">Valores según el cinturón al que rinde el alumno (próxima graduación):</p>
                     
                     <div class="bg-amber-500/10 border border-amber-400/30 rounded-2xl p-4">
@@ -2122,7 +2367,11 @@
                 </div>
 
                 <!-- TAB 3: DÍAS Y HORARIOS DE CLASE -->
-                <div x-show="settingsTab === 'schedules'" class="space-y-4">
+                <div x-show="settingsTab === 'schedules'"
+                     x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-200"
+                     x-transition:enter-start="opacity-0 translate-y-2"
+                     x-transition:enter-end="opacity-100 translate-y-0"
+                     class="space-y-4">
                     <div class="flex items-center justify-between">
                         <p class="text-xs text-slate-500 dark:text-slate-400">Días, horarios y dojo donde se dictan clases:</p>
                         <button type="button" @click="addScheduleRow()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1 shadow-sm active:scale-95">
@@ -2159,7 +2408,11 @@
                 </div>
 
                 <!-- TAB 4: APARIENCIA -->
-                <div x-show="settingsTab === 'theme'" class="space-y-4">
+                <div x-show="settingsTab === 'theme'"
+                     x-transition:enter="transition ease-[cubic-bezier(0.1,0.9,0.2,1)] duration-200"
+                     x-transition:enter-start="opacity-0 translate-y-2"
+                     x-transition:enter-end="opacity-100 translate-y-0"
+                     class="space-y-4">
                     <h4 class="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2 mb-3">
                         <i class="fa-solid fa-palette text-slate-400"></i> Tema de la Aplicación
                     </h4>
@@ -2368,7 +2621,7 @@
         </div>
 
         <!-- ===== BANNER FLOTANTE DE INSTALACIÓN PWA ===== -->
-        <div x-show="showInstallBanner" x-transition.duration.300ms class="fixed top-4 left-4 right-4 md:left-auto md:right-6 md:w-96 z-[120] glass-heavy p-4 rounded-3xl shadow-2xl border border-indigo-400/30 flex items-center justify-between gap-3 page-enter">
+        <div x-show="showInstallBanner" x-transition.duration.300ms class="fixed top-4 left-4 right-4 md:left-auto md:right-6 md:w-96 z-[120] glass-heavy p-4 rounded-3xl shadow-2xl border border-indigo-400/30 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
                 <img src="logo.jpeg" alt="Logo" onerror="this.onerror=null;this.src='logo.jpeg';" class="w-11 h-11 rounded-2xl object-cover shadow-md border border-slate-200 dark:border-slate-700 shrink-0">
                 <div>
